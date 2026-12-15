@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1b211f">
   <meta name="description" content="RangeWorks 是一座程序化建模的 3D 靶场，支持键鼠和触屏游玩。">
-  <title>RangeWorks · 低模战术靶场</title>
+  <title>RangeWorks · Low-poly tactical range</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23202623'/%3E%3Cpath d='m11 47 12-30h10L21 47zm16 0 12-30h10L37 47z' fill='%23eab655'/%3E%3C/svg%3E">
   <style>
 :root{color-scheme:dark;--bg:#1b211f;--panel:#242b27;--edge:#414841;--ink:#eef0e6;--muted:#adb3a6;--gold:#e9b65d;--mono:"IBM Plex Mono","Roboto Mono","Liberation Mono",monospace;--sans:"Barlow","Noto Sans CJK SC","Microsoft Yahei",Arial,sans-serif;--display:"Archivo Black","Arial Black","DejaVu Sans",Arial,sans-serif}
@@ -221,7 +221,7 @@ body{grid-template-rows:76px minmax(190px,1fr) auto 29px;grid-template-columns:m
       <button class="nav-item" data-open="help"><span data-icon="keys"></span><span data-i18n="help">操作指南</span></button>
     </nav>
     <div class="utilities">
-      <select class="language-select" id="language" aria-label="语言"><option value="zh-CN">简体中文</option><option value="en">English</option><option value="ru">Русский</option></select>
+      <select class="language-select" id="language" aria-label="语言"><option value="en" selected>English</option><option value="zh-CN">简体中文</option><option value="ru">Русский</option></select>
       <button class="icon-btn" id="sound" aria-label="静音" title="静音" aria-pressed="false"><span data-icon="sound"></span></button>
       <button class="icon-btn" data-open="settings" aria-label="设置" title="设置"><span data-icon="settings"></span></button>
       <button class="icon-btn" id="fullscreen" aria-label="全屏" title="全屏"><span data-icon="expand"></span></button>
@@ -55664,7 +55664,7 @@ const localeModule = (() => {
       title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Винтовка со скользящим затвором', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modeTimed:'На время', modePrecision:'Точность', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', precisionDesc:'15 патронов для дальних попаданий в центр.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', pixel:'Низкое разрешение', pixelDesc:'Снижает разрешение рендера для пиксельных краёв.', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Кнопка огня', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Удерживайте правую кнопку', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
     }
   };
-  let current = fallback;
+  let current = 'en';
   try { const saved = localStorage.getItem('rangeworks-language'); if (Object.hasOwn(dictionaries,saved)) current = saved; } catch {}
   const t = key => dictionaries[current][key] ?? dictionaries[fallback][key] ?? key;
   const text = (selector,key) => { const node=document.querySelector(selector); if(node) node.textContent=t(key); };

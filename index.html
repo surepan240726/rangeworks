@@ -56420,6 +56420,16 @@ const audioModule = (() => {
     function ready(){return context && context.state==='running' && volume>0;}
     return {
       unlock,setVolume,
+      explosion() {
+        if (!ready()) return;
+        // A crisp attack, low thump and two softer reflections.
+        rustle(0,.085,3400,.65,.64,'lowpass');
+        rustle(.008,.38,1050,.72,.86,'lowpass');
+        tone(.004,.46,156,38,.68,'triangle');
+        tone(.022,.32,265,96,.21);
+        rustle(.13,.38,630,.8,.42,'lowpass');
+        rustle(.28,.39,430,.7,.25,'lowpass');
+      },
       fire(i=1) {
         if(!ready())return;
         const strength=[.66,.8,.98][i]||.8;
@@ -57115,7 +57125,7 @@ const uiModule = (() => {
 })();
 
 // Self-contained arcade effect. All distances and times are game units.
-function createGrenade(T, scene) {
+function createGrenade(T, scene, onBurst) {
   const ico = new T.IcosahedronGeometry(1, 0);
   const box = new T.BoxGeometry();
   const chip = new T.TetrahedronGeometry(1, 0);
@@ -57180,6 +57190,7 @@ function createGrenade(T, scene) {
   }
 
   function burst() {
+    onBurst();
     prop.removeFromParent();
     throwButton.disabled = false;
     flashAge = 0;
@@ -57520,7 +57531,7 @@ function createGrenade(T, scene) {
     camera = new THREE.PerspectiveCamera(59,1,.035,430);
     scene.add(camera);
     range = createRange(THREE,scene);
-    grenade = createGrenade(THREE,scene);
+    grenade = createGrenade(THREE,scene,audio.explosion);
     targets = createTargets(THREE,scene);
     weapons = createWeapons(THREE,camera,scene);
     controls = createControls(THREE,camera,canvas,{

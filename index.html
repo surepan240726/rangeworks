@@ -55217,6 +55217,7 @@ const collisionModule = (() => {
   return { createRangeCollision };
 })();
 
+const helipad={x:66,z:-13,y:5.88,r:3.65};
 const patrolBlocks=[-37,-13,11].flatMap(z=>[45,64,83].map(x=>[x,z]));
 // scene.js
 const sceneModule = (() => {
@@ -55822,7 +55823,7 @@ const sceneModule = (() => {
           box(x,4.48,edge,3,.09,.26,warning);
         }
       }
-      for(let x=43;x<84;x+=2)paintedStripe(x,3.61,z,1,.01,.09,'#e5d69c');
+
     }
     deck(54.5,3.6,-13,3.1,20.6);
     for(const z of [-19,-10,-6]){
@@ -55838,13 +55839,31 @@ const sceneModule = (() => {
     // A separate spur leaves the main bridge clear below the lookout.
     deck(58,3.6,-15.5,4,3);
     stairs(56.1,3.6,-15.5,1,19,2.6);
-    deck(61.615,5.88,-15.5,.77,3);
-    deck(64,5.88,-13,4,8);
-    for(const z of [-16.85,-9.15]){
-      box(64,6.18,z,4,.84,.16,steel);
-      box(64,6.64,z,4,.08,.18,warning);
+    // Rooftop landing zone, flush with the last tread.
+    const {x:hx,y:hy,z:hz,r:hr}=helipad;
+    deck(hx,hy,hz,10,10);
+    const landing=painted(768,768,(g,c)=>{
+      g.translate(384,384);
+      g.scale(76.8,76.8);
+      g.fillStyle='#30474c';g.fillRect(-5,-5,10,10);
+      g.strokeStyle='#e8ac42';g.lineWidth=.12;g.strokeRect(-4.75,-4.75,9.5,9.5);
+      g.strokeStyle='#ffedbf';g.lineWidth=.2;g.beginPath();g.arc(0,0,hr,0,tau);g.stroke();
+      g.fillStyle='#fff6de';
+      for(const side of [-1,1])g.fillRect(side*1.19-.32,-2,.64,4);
+      g.fillRect(-1.2,-.32,2.4,.64);
+    });
+    picture(landing,hx,hy+.012,hz,10,10,-halfPi);
+    for(const side of [-1,1]){
+      box(hx,hy-.21,hz+side*4.94,10,.36,.14,warning);
+      box(hx+side*4.94,hy-.21,hz,.14,.36,10,warning);
+      box(69.6,2.8,hz+side*4,.45,5.6,.45,steel);
+      for(const end of [-1,1]){
+        const x=hx+side*4.65,z=hz+end*4.65;
+        box(x,hy+.07,z,.4,.14,.4,steel);
+        const lamp=new THREE.Mesh(new THREE.CylinderGeometry(.12,.16,.14,8),new THREE.MeshBasicMaterial({color:0x71ffdc}));
+        lamp.position.set(x,hy+.2,z);root.add(lamp);
+      }
     }
-    for(const z of [-15.6,-10.4])box(65.9,6.17,z,.16,.82,1.9,steel);
     for(const [x,z,angle] of [[54.5,-39,.24],[54.5,-32,-.24],[73.5,6,.2],[73.5,14,-.2],[54.5,9,.3],[73.5,-35,-.24]]){
       box(x,.86,z,.55,1.72,4.2,'#768479',0,angle);
       box(x,1.77,z,.62,.1,4.24,warning,0,angle);
@@ -55854,17 +55873,6 @@ const sceneModule = (() => {
       box(92.8,5.12,z,.42,2,14,'#52636a');
       box(92.8,6.17,z,.5,.1,14,warning);
     }
-    // Extraction pad at the crossroad.
-    for(const side of [-1,1]){
-      paintedStripe(73+side*1.15,.024,-13,.36,.02,3.6,'#fff2ce');
-      for(const end of [-1,1]){
-        const x=73+side*3.6,z=-13+end*3.6;
-        box(x,.53,z,.4,1.06,.4,'#293c43');
-        box(x,1.13,z,.43,.23,.43,'#42ceab');
-        box(x,.5,z,.42,.21,.42,'#e9b741');
-      }
-    }
-    paintedStripe(73,.024,-13,2.3,.02,.36,'#fff2ce');
     // Keep all patrol lanes clear around the central structures.
     patrolBlocks.forEach(([x,z],i)=>{
       const code='B0'+(i+1);
@@ -55960,7 +55968,7 @@ const localeModule = (() => {
       viewport:'3D 靶场', canvas:'3D 射击区，点击进入训练', direction:'朝向', stats:'回合统计', score:'得分', accuracy:'命中率', timeLeft:'剩余时间', ammoLeft:'剩余弹数', reactionTargets:'反应靶', combo:'连击倍率',
       moveStick:'移动摇杆', reload:'换弹', mapName:'小地图', crouch:'下蹲', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
       weapon0:'战术手枪', weapon1:'突击步枪', weapon2:'狙击步枪', move:'移动', shoot:'射击', leftClick:'左键射击', rightClick:'右键瞄准', alpine:'高山靶场', close:'关闭',
-      modeFree:'自由训练', modePatrol:'夺芯撤离', patrolDesc:'100 秒内击倒金标人机，靠近拾取 3 枚芯片，再到绿色撤离坪。', huntBot:'击倒金标', scanBots:'转身搜寻目标', collectChip:'拾取芯片', evacuate:'前往撤离坪', extracted:'撤离成功', failed:'撤离失败', chipCount:'回收芯片', modeTimed:'限时挑战', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
+      modeFree:'自由训练', modePatrol:'夺芯撤离', patrolDesc:'100 秒内击倒金标人机，靠近拾取 3 枚芯片，再上楼到停机坪撤离。', huntBot:'击倒金标', scanBots:'转身搜寻目标', collectChip:'拾取芯片', evacuate:'高台撤离', extracted:'撤离成功', failed:'撤离失败', chipCount:'回收芯片', modeTimed:'限时挑战', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
       chooseMode:'选择训练模式', rangeSettings:'靶场设置', volume:'音效音量', sensitivity:'视角灵敏度', done:'完成',
       turnView:'转动视角', touchMove:'左侧摇杆', touchLook:'滑动右侧画面', fireButton:'按住开火键并拖动视角', touchAim:'轻点准星键', touchReload:'环形箭头键', touchWeapons:'底部武器栏', mouseMove:'移动鼠标', mouseFire:'鼠标左键', mouseAim:'按住鼠标右键', pauseTraining:'暂停训练',
       results:'训练结算', totalScore:'总得分', bullseyes:'靶心命中', averageReaction:'平均反应时间', times:'次', grade:'综合评级', restart:'再来一局', changeMode:'切换模式', paused:'训练已暂停', resume:'继续训练', finish:'结束训练', bullseye:'靶心',
@@ -55968,11 +55976,11 @@ const localeModule = (() => {
     },
     en: {
       navigation:'Main navigation', boardTime:'Time', desktopControls:'Keyboard and mouse', touchControls:'Touch controls',
-      title:'RangeWorks · Low-poly tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', crouch:'Crouch', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Chip run', patrolDesc:'100s to down marked bots, collect 3 chips and reach the green pad.', huntBot:'Down bot', scanBots:'Turn to scan', collectChip:'Grab chip', evacuate:'Extract', extracted:'Extracted', failed:'Extraction failed', chipCount:'Chips', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Hold right mouse button', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
+      title:'RangeWorks · Low-poly tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', crouch:'Crouch', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Chip run', patrolDesc:'100s to down marked bots, collect 3 chips and reach the rooftop helipad.', huntBot:'Down bot', scanBots:'Turn to scan', collectChip:'Grab chip', evacuate:'Helipad', extracted:'Extracted', failed:'Extraction failed', chipCount:'Chips', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Hold right mouse button', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
     },
     ru: {
       navigation:'Главное меню', boardTime:'Время', desktopControls:'Клавиатура и мышь', touchControls:'Сенсорное управление',
-      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', crouch:'Присесть', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', patrolDesc:'За 100 с сбейте отмеченных роботов, соберите 3 чипа и дойдите до зелёной зоны.', huntBot:'Сбейте бота', scanBots:'Осмотритесь', collectChip:'Взять чип', evacuate:'К выходу', extracted:'Успех', failed:'Неудача', chipCount:'Чипы', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Удерживайте правую кнопку', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
+      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', crouch:'Присесть', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', patrolDesc:'За 100 с сбейте отмеченных роботов, соберите 3 чипа и дойдите до площадки на крыше.', huntBot:'Сбейте бота', scanBots:'Осмотритесь', collectChip:'Взять чип', evacuate:'На крышу', extracted:'Успех', failed:'Неудача', chipCount:'Чипы', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Удерживайте правую кнопку', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
     }
   };
   let current = 'en';
@@ -57156,6 +57164,8 @@ const controlsModule = (() => {
       update, setEnabled, reset, requestCapture, releaseCapture,
       setSensitivity(value) { if (Number.isFinite(value)) sensitivity = clamp(value, 0.1, 4); },
       get velocity(){motionVelocity.y=body.vy;return motionVelocity},
+      get feet(){return camera.position.y-body.eye},
+      get grounded(){return body.grounded},
       get moving() { return walking; },
       get touch() { return touch; },
     };
@@ -57550,6 +57560,9 @@ function createMiniMap(solids,camera,patrol){
       g.beginPath();g.moveTo(X(x)-12,Z(z)-7);g.lineTo(X(x),Z(z));g.lineTo(X(x)-12,Z(z)+7);g.stroke();
     }
   }
+  g.fillStyle='#1b3138';g.beginPath();g.arc(X(helipad.x),Z(helipad.z),19,0,Math.PI*2);g.fill();
+  g.fillStyle='#fff1c9';g.textAlign='center';g.textBaseline='middle';g.font='bold 31px sans-serif';
+  g.fillText('H',X(helipad.x),Z(helipad.z));
   const names={'zh-CN':['靶场','货场','转运场'],en:['RANGE','DEPOT','CARGO'],ru:['ТИР','СКЛАД','ГРУЗ']};
   let next=0;
   function draw(now){
@@ -57641,9 +57654,9 @@ function createPatrol(T,scene,range,camera){
   const core=add(beacon,new T.OctahedronGeometry(.33),mint,0);
   const band=add(beacon,new T.RingGeometry(.52,.59,28),mint,-.62);
   band.rotation.x=-Math.PI/2;
-  pad.position.set(73,.04,-13);
-  add(pad,new T.RingGeometry(2.6,2.95,44),mint,0).rotation.x=-Math.PI/2;
-  const column=add(pad,new T.CylinderGeometry(2.8,2.8,6,24,1,true),new T.MeshBasicMaterial({color:0x41ffcf,transparent:true,opacity:.16,side:T.DoubleSide,depthWrite:false}),3);
+  pad.position.set(helipad.x,helipad.y+.04,helipad.z);
+  add(pad,new T.RingGeometry(helipad.r-.14,helipad.r+.14,64),mint,0).rotation.x=-Math.PI/2;
+  const column=add(pad,new T.CylinderGeometry(helipad.r,helipad.r,6,48,1,true),new T.MeshBasicMaterial({color:0x41ffcf,transparent:true,opacity:.16,side:T.DoubleSide,depthWrite:false}),3);
   scene.add(pad,beacon);
   let carrier=null,loose=false,active=false,delay=0;
   const used=new Set(),instances=[];
@@ -57696,7 +57709,7 @@ function createPatrol(T,scene,range,camera){
     delay=active?2:1;
     if(active){spawn(bots[0],true);assign()}
   }
-  function mission(round,camera){
+  function mission(round,camera,controls){
     if(!active||round.done)return 0;
     if(!carrier&&round.chips<3){
       assign();
@@ -57714,7 +57727,7 @@ function createPatrol(T,scene,range,camera){
     const angle=Math.atan2(x,-z)+camera.rotation.y;
     arrow.style.transform='rotate('+angle+'rad)';
     hud.style.color=carrier&&!loose?'#ffda64':'#62ffe1';
-    text.textContent=round.chips+'/3  ·  '+localeModule.t(loose?'collectChip':carrier?'huntBot':'evacuate')+'  '+Math.ceil(d)+' m'+(camera.position.y>3.9?' ↓':'');
+    text.textContent=round.chips+'/3  ·  '+localeModule.t(loose?'collectChip':carrier?'huntBot':'evacuate')+'  '+Math.ceil(d)+' m'+(carrier?(camera.position.y>3.9?' ↓':''):(controls.feet<helipad.y-.1?' ↑':''));
     pad.visible=!carrier;
     column.material.opacity=.16+.06*Math.sin(5*t);
     beacon.visible=!!carrier;
@@ -57725,7 +57738,7 @@ function createPatrol(T,scene,range,camera){
       loose=false;round.chips++;carrier=null;if(round.chips<3)assign();beacon.visible=false;
       round.score+=500;return 500;
     }
-    if(!carrier&&d<=2.9&&camera.position.y<2.8){
+    if(!carrier&&d<=helipad.r&&controls.grounded&&Math.abs(controls.feet-helipad.y)<.03){
       round.extracted=true;
       const bonus=1000+Math.floor(round.timeLeft)*10;
       round.score+=bonus;round.finish();return bonus;
@@ -58323,7 +58336,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
             }
           }
           if (firing && weaponData[equipment].automatic) shoot();
-          const bonus=patrol.mission(round,camera);
+          const bonus=patrol.mission(round,camera,controls);
           if(bonus){
             audio.beep();showHit({bullseye:false},bonus);refresh();
             if(round.extracted)finishRound();

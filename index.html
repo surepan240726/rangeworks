@@ -55168,25 +55168,26 @@ const sceneModule = (() => {
     root.name = 'Alpine range';
     scene.add(root);
     scene.background = new THREE.Color('#a5cbd4');
-    scene.fog = new THREE.FogExp2('#b1c9cd', .006);
+    scene.fog = new THREE.FogExp2('#bfd4e7', .0072);
 
-    const sunlight = new THREE.DirectionalLight(0xffeed0, 2.05);
+    const sunlight = new THREE.DirectionalLight(0xffead0, 2.32);
     sunlight.position.set(-28, 48, 18);
     sunlight.target.position.set(0, 0, -14);
     sunlight.castShadow = true;
     const shadowSize = window.matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
     sunlight.shadow.mapSize.set(shadowSize, shadowSize);
     Object.assign(sunlight.shadow.camera, {left: -44, right: 44, top: 42, bottom: -42, near: 1, far: 130});
+    sunlight.shadow.radius = 1.55;
     sunlight.shadow.normalBias = .025;
     sunlight.shadow.bias = -.00015;
-    root.add(sunlight, sunlight.target, new THREE.HemisphereLight(0xfffded, 0xb2a28b, 1.55));
+    root.add(sunlight, sunlight.target, new THREE.HemisphereLight(0xdceeff, 0xb7a295, 1.69));
 
     const skyGeometry = new THREE.SphereGeometry(320, 32, 16);
     const sky = new THREE.Mesh(skyGeometry, new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false,
       uniforms: {
-        zenith: {value: new THREE.Color('#73afcb')},
-        horizon: {value: new THREE.Color('#d5e2df')},
+        zenith: {value: new THREE.Color('#508ec5')},
+        horizon: {value: new THREE.Color('#e1ebfa')},
       },
       vertexShader: 'varying float skyHeight; void main(){skyHeight=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}',
       fragmentShader: `uniform vec3 zenith; uniform vec3 horizon; varying float skyHeight;
@@ -55730,18 +55731,19 @@ const weaponsModule = (() => {
   ];
 
   const paint = {
-    black: '#242a28', carbon: '#343c39', metal: '#515953', edge: '#737a6b',
-    sand: '#b19a70', sandLight: '#d1bb8d', sandDark: '#857659', olive: '#707457',
-    brass: '#d7b370', orange: '#ed9d43', glass: '#679a99', sleeve: '#65715b',
-    cuff: '#475348', glove: '#3e4239', finger: '#59594b'
+    black: '#141820', carbon: '#252c37', metal: '#465363', edge: '#8392a0',
+    sand: '#99633f', sandLight: '#c38d58', sandDark: '#644630', olive: '#536345',
+    brass: '#d7b370', orange: '#ed9d43', glass: '#57bada', sleeve: '#485739',
+    cuff: '#222b26', glove: '#303933', finger: '#596448'
   };
 
   // Coordinates run along the side profile, with the muzzle in the positive direction.
   // Both views use the same parts and material colors.
   function design(index) {
+    let detachable=false;
     const parts = [];
     function plate(points, width, color, bevel = .003, side = 0) {
-      parts.push({ kind: 'plate', points, width, color, bevel, side });
+      parts.push({ kind: 'plate', detachable, points, width, color, bevel, side });
     }
     function block(a, b, bottom, top, width, color, side = 0, bevel = .002) {
       plate([[a,bottom],[b,bottom],[b,top],[a,top]], width, color, bevel, side);
@@ -55779,10 +55781,11 @@ const weaponsModule = (() => {
       block(.131,.146,.087,.111,.012,'carbon');
       block(.135,.144,.104,.114,.009,'orange');
       for (let n=0;n<5;n++) panel(-.128+n*.009,-.124+n*.009,.052,.082,.0365,'edge');
-      plate([[-.141,-.128],[-.057,-.109],[-.053,-.128],[-.139,-.15],[-.149,-.142]],.062,'black');
+      detachable=true; plate([[-.141,-.128],[-.057,-.109],[-.053,-.128],[-.139,-.15],[-.149,-.142]],.062,'black');
+      block(-.127,-.072,-.13,-.022,.044,"metal");detachable=false;
       for (let n=0;n<4;n++) panel(-.115,-.078,-.11+n*.019,-.104+n*.019,.03,'sandDark');
       pin(-.089,.018,.035,.006,'edge');
-      return {parts,sightY:.115,muzzle:.179,muzzleY:.065,box:[-.17,.2,-.16,.125]};
+      detachable=false; return {parts,sightY:.115,muzzle:.179,muzzleY:.065,box:[-.17,.2,-.16,.125]};
     }
     if (index === 1) {
       tube(-.35,-.105,.035,.035,'metal');
@@ -55791,10 +55794,10 @@ const weaponsModule = (() => {
       plate([[-.41,.072],[-.398,.071],[-.396,-.089],[-.412,-.091],[-.421,-.075]],.074,'carbon',.004);
       panel(-.347,-.265,.036,.044,.039,'sandDark');
       grip(-.101,-.061); guard(-.065,.033);
-      plate([[.026,.014],[.099,.007],[.102,-.079],[.12,-.142],[.108,-.156],[.042,-.161],[.023,-.084]],.064,'olive',.005);
+      detachable=true; plate([[.026,.014],[.099,.007],[.102,-.079],[.12,-.142],[.108,-.156],[.042,-.161],[.023,-.084]],.064,'olive',.005);
       for (let n=0;n<3;n++) panel(.032+n*.019,.038+n*.019,-.119,-.026,.0335,'sandDark');
       plate([[.038,-.147],[.115,-.139],[.123,-.158],[.043,-.17]],.068,'carbon');
-      plate([[-.13,.016],[-.121,.047],[.133,.046],[.123,-.016],[.011,-.023],[-.005,-.003],[-.106,-.001]],.082,'sandDark',.005);
+      detachable=false; plate([[-.13,.016],[-.121,.047],[.133,.046],[.123,-.016],[.011,-.023],[-.005,-.003],[-.106,-.001]],.082,'sandDark',.005);
       plate([[-.147,.045],[-.126,.095],[.164,.095],[.185,.076],[.168,.035],[-.14,.033]],.091,'carbon',.006);
       panel(-.116,.111,.052,.078,.047,'metal');
       for (const side of [-.048,.048]) {
@@ -55804,12 +55807,16 @@ const weaponsModule = (() => {
       }
       tube(.12,.57,.058,.025,'carbon');
       plate([[.126,.025],[.154,.09],[.402,.09],[.435,.069],[.428,.022],[.401,-.003],[.152,-.004]],.10,'sand',.008);
-      panel(.16,.398,.055,.071,.053,'sandLight');
+      panel(.16,.398,.055,.071,.059,'sandLight');
       for (let n=0;n<5;n++) {
-        for (const side of [-.055,.055]) {
+        for (const side of [-.059,.059]) {
           const a = .174 + n*.047;
           plate([[a,.017],[a+.022,.017],[a+.029,.035],[a+.007,.035]],.001,'carbon',.001,side);
         }
+      }
+      for(const side of [-.06,.06]){
+        for(const a of [.158,.404])pin(a,.048,side,.006,'black');
+        for(let i=0;i<6;i++)block(.18+i*.035,.2+i*.035,.073,.082,.002,'sandDark',side,.001);
       }
       block(-.116,.416,.092,.103,.054,'black');
       for (let n=0;n<28;n++) block(-.112+n*.019,-.102+n*.019,.102,.111,.064,'metal',0,.001);
@@ -55826,8 +55833,8 @@ const weaponsModule = (() => {
     plate([[-.436,.079],[-.296,.087],[-.272,.072],[-.278,.047],[-.43,.034]],.079,'sandDark',.005);
     block(-.475,-.452,-.085,.074,.084,'carbon');
     grip(-.153,-.103); guard(-.108,.016);
-    plate([[.019,.02],[.091,.02],[.085,-.077],[.015,-.067]],.058,'metal',.004);
-    plate([[-.166,.019],[-.151,.057],[.423,.05],[.461,.029],[.432,.003],[.084,-.015],[-.159,-.005]],.084,'olive',.006);
+    detachable=true; plate([[.019,.02],[.091,.02],[.085,-.077],[.015,-.067]],.058,'metal',.004);
+    detachable=false; plate([[-.166,.019],[-.151,.057],[.423,.05],[.461,.029],[.432,.003],[.084,-.015],[-.159,-.005]],.084,'olive',.006);
     tube(-.177,.23,.073,.039,'carbon');
     tube(.19,.766,.070,.026,'metal',.017);
     tube(.726,.813,.070,.031,'carbon');
@@ -55868,6 +55875,16 @@ const weaponsModule = (() => {
     hole.closePath(); shape.holes.push(hole);
     const rim = new T.Mesh(new T.ExtrudeGeometry(shape,{depth:part.depth,bevelEnabled:true,bevelThickness:.0015,bevelSize:.0015,bevelSegments:1,curveSegments:1}),material('carbon'));
     group.add(rim);
+    for(const z of [0,part.depth]){
+      const trim=new T.Mesh(new T.TorusGeometry(.91*r,.033*r,4,8),material('metal'));
+      trim.position.z=z;trim.rotation.z=Math.PI/8;group.add(trim);
+    }
+    for(const side of [-1,1]){
+      const dial=new T.Mesh(new T.CylinderGeometry(.012,.012,.013,10),material('black'));
+      dial.rotation.z=Math.PI/2;dial.position.set(side*r,0,part.depth*.5);group.add(dial);
+      const cap=new T.Mesh(new T.CylinderGeometry(.008,.008,.002,8),material('edge'));
+      cap.rotation.z=Math.PI/2;cap.position.set(side*(r+.007),0,part.depth*.5);group.add(cap);
+    }
     const lens = new T.Mesh(new T.CircleGeometry(r*.80,8),new T.MeshBasicMaterial({color:paint.glass,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide}));
     lens.rotation.z=Math.PI/8; lens.position.z=part.depth*.8;
     group.add(lens);
@@ -55880,7 +55897,7 @@ const weaponsModule = (() => {
     return group;
   }
 
-  function buildProp(T, d, material) {
+  function buildProp(T, d, material, magazine) {
     const group=new T.Group();
     for(const p of d.parts) {
       let geom, mesh;
@@ -55902,12 +55919,12 @@ const weaponsModule = (() => {
         geom.rotateZ(Math.PI/2);mesh=new T.Mesh(geom,material(p.color));
         mesh.position.set(p.side,p.y,-p.s);
       }
-      group.add(mesh);
+      (p.detachable?magazine:group).add(mesh);
     }
     return group;
   }
 
-  function addHands(T,group,index,material) {
+  function addHands(T,group,index,material,support) {
     function limb(a,b,ra,rb,color,n=7) {
       const from=new T.Vector3(...a),to=new T.Vector3(...b);
       const axis=to.clone().sub(from);
@@ -55920,14 +55937,28 @@ const weaponsModule = (() => {
     limb([.196,-.282,.372],[.082,-.107,gripZ+.041],.096,.065,'sleeve');
     limb([.09,-.12,gripZ+.055],[.073,-.095,gripZ+.029],.067,.064,'cuff');
     limb([.069,-.1,gripZ+.042],[.042,-.05,gripZ-.014],.060,.047,'glove');
-    if(index===0) return;
+    for(let k=0;k<3;k++)limb([.042,-.046-k*.021,gripZ-.01],[-.019,-.046-k*.021,gripZ-.043],.015,.012,'finger');
+    group=support;
+    if(index===0){
+      limb([-.21,-.29,.34],[-.055,-.11,.135],.089,.054,'sleeve');
+      limb([-.072,-.13,.154],[-.047,-.099,.12],.058,.054,'cuff');
+      limb([-.05,-.097,.127],[-.041,-.062,.068],.047,.038,'glove');
+      for(let k=0;k<3;k++)limb([-.053,-.061-k*.02,.081],[-.009,-.054-k*.02,.045],.014,.012,'finger');
+      return;
+    }
     const z=index===1?-.289:-.237;
     limb([-.153,-.265,.325],[-.108,-.138,z+.108],.093,.058,'sleeve');
     limb([-.11,-.143,z+.124],[-.094,-.119,z+.089],.061,.057,'cuff');
     limb([-.093,-.12,z+.095],[-.048,-.044,z+.018],.055,.051,'glove');
     limb([-.046,-.044,z+.034],[-.013,-.036,z-.038],.047,.041,'glove');
-    for(let i=0;i<3;i++) {
-      limb([-.048,-.035,z+.025-i*.024],[-.049,.008,z+.018-i*.024],.016,.014,'finger',6);
+    limb([-.117,-.126,z+.10],[-.118,-.102,z+.078],.018,.016,'olive');
+    limb([-.077,-.045,z+.058],[-.066,.032,z+.085],.02,.016,'finger');
+    limb([-.066,.032,z+.085],[-.055,.044,z+.025],.016,.012,'finger');
+    for(let i=0;i<4;i++) {
+      const f=z+.03-i*.023;
+      limb([-.052,-.042,f],[.023,-.025,f-.006],.014,.012,'glove');
+      limb([.023,-.025,f-.006],[.055,.007,f-.009],.012,.011,'finger');
+      limb([-.081,-.045,f],[-.075,-.02,f-.004],.013,.012,'cuff');
     }
   }
 
@@ -55964,7 +55995,7 @@ const weaponsModule = (() => {
     const cache = new Map();
     function material(key) {
       if (!cache.has(key)) cache.set(key,new T.MeshStandardMaterial({
-        color:paint[key],roughness:.85,metalness:['metal','edge','brass'].includes(key)?.23:.055,
+        color:paint[key],roughness:['metal','edge','brass'].includes(key)?.34:.68,metalness:['metal','edge','brass'].includes(key)?.46:.035,
         emissive:paint[key],emissiveIntensity:.10,flatShading:true
       }));
       return cache.get(key);
@@ -55973,8 +56004,13 @@ const weaponsModule = (() => {
     const holder=new T.Group();
     camera.add(holder);
     const models=designs.map((d,i)=>{
-      const g=buildProp(T,d,material);
-      addHands(T,g,i,material);batchOpaqueParts(T,g);holder.add(g);return g;
+      const magazine=new T.Group(),support=new T.Group();
+      const g=buildProp(T,d,material,magazine);
+      addHands(T,g,i,material,support);
+      for(const part of [g,support,magazine])batchOpaqueParts(T,part);
+      g.add(support,magazine);
+      g.userData={support,magazine};
+      holder.add(g);return g;
     });
     const boltHandle=new T.Group();
     const stem=new T.Mesh(new T.CylinderGeometry(.009,.009,.059,7),material('metal'));
@@ -56015,9 +56051,9 @@ const weaponsModule = (() => {
       holder.getWorldQuaternion(quaternion);
       c.v.set(.77+Math.random()*.43,.58+Math.random()*.48,.15+Math.random()*.35).applyQuaternion(quaternion);
     }
-    function update(dt,{ads=false,moving=false,reloading=false,active=true}={}) {
+    function update(dt,{ads=false,moving=false,reloading=false,remaining=0,active=true}={}) {
       dt=Math.min(.08,Math.max(0,dt));time+=dt;
-      const blend=1-Math.exp(-dt*14);
+      const blend=1-Math.exp(-dt*(ads?12:17));
       boltTime=Math.max(0,boltTime-dt);
       const boltMotion=boltTime>0?Math.sin(Math.PI*boltTime/.72)**2:0;
       boltHandle.rotation.z=-.72*boltMotion;boltHandle.position.z=.109+.081*boltMotion;
@@ -56028,16 +56064,30 @@ const weaponsModule = (() => {
       const d=designs[current], hip=1-adsAmount;
       const aspect=Math.min(1,Math.max(.35,(camera.aspect||1.6)/1.55));
       const duration=weaponData[current].reloadTime;
-      reloadTime=Math.max(0,reloadTime-dt);
+      reloadTime=remaining;
       const reloadDip=reloadTime>0?Math.sin(Math.PI*(1-reloadTime/duration)):0;
+      const progress=reloadTime>0?1-reloadTime/duration:1;
+      const ease=(a,b)=>T.MathUtils.smoothstep(progress,a,b);
+      const reach=ease(.02,.25)-ease(.74,.97);
+      const pull=ease(.25,.47)-ease(.54,.74);
+      const {magazine,support}=models[current].userData;
+      magazine.position.set(-.065*pull,-.234*pull,.048*pull);
+      magazine.rotation.z=-.24*pull;
+      support.position.copy(magazine.position);
+      support.position.z+=[-.005,.223,.182][current]*reach;
+      support.position.y-=.055*reach;
+      support.rotation.z=-.18*pull;
+      const seat=ease(.68,.74)-ease(.74,.82);
       const near=current===0?-.51:current===2?-.58:-.55;
       holder.position.set(
         (.277*aspect+Math.sin(walk)*(.0018+.010*motion))*hip+.05*reloadDip,
-        (-.264+Math.cos(walk*1.7)*.005*motion)*hip+(-d.sightY+Math.sin(time*1.65)*.00055)*adsAmount-.174*reloadDip-.16*switching+.013*kick,
+        (-.264+Math.cos(walk*1.7)*.005*motion)*hip+(-d.sightY+Math.sin(time*1.65)*.00055)*adsAmount-.053*reloadDip-.32*switching+.016*kick+.018*seat+.002*Math.sin(time*2)*hip,
         near+.047*adsAmount+.058*kick+.032*reloadDip
       );
-      holder.rotation.set(.104*hip+.074*kick-.24*reloadDip-.24*switching,.204*hip+.15*reloadDip,-.048*hip+.009*Math.sin(walk)*motion*hip+.51*reloadDip+.12*boltMotion);
-      kick*=Math.exp(-dt*15);switching*=Math.exp(-dt*11);
+      holder.rotation.set(.104*hip+[.132,.082,.107][current]*kick+.18*reloadDip-.46*switching,
+        .204*hip-.18*reloadDip+.19*switching,
+        -.048*hip+.018*Math.sin(walk)*motion*hip-.66*reloadDip+.12*boltMotion+.35*switching+.026*kick-.045*seat);
+      kick*=Math.exp(-dt*15);switching*=Math.exp(-dt*13);
       flash=Math.max(0,flash-dt);flare.visible=flash>0;
       for(const c of cases) if(c.life>0) {
         c.life-=dt;c.v.y-=dt*3.9;c.mesh.position.addScaledVector(c.v,dt);
@@ -56739,15 +56789,15 @@ const controlsModule = (() => {
     bindTouchAction(reloadButton, callbacks.onReload);
     bindTouchAction(document.getElementById('touch-grenade'), callbacks.onGrenade);
 
-    function update(dt, speed = 4) {
+    function update(dt, speed = 6) {
       if (!enabled) return;
       let side = stick.x + Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
       let forward = -stick.y + Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
       const length = Math.hypot(side, forward);
       walking = length > 0.07;
       if (!walking) return;
-      side /= Math.max(1, length);
-      forward /= Math.max(1, length);
+      side /= length;
+      forward /= length;
       const step = speed * Math.min(dt, 0.10);
       const sine = Math.sin(camera.rotation.y);
       const cosine = Math.cos(camera.rotation.y);
@@ -57191,6 +57241,12 @@ function createGrenade(T, scene, onBurst) {
     return p;
   }
 
+  const gradientCanvas=document.createElement('canvas');
+  gradientCanvas.width=gradientCanvas.height=64;
+  const ctx=gradientCanvas.getContext('2d'),grad=ctx.createRadialGradient(32,32,0,32,32,32);
+  grad.addColorStop(0,'white');grad.addColorStop(.4,'rgba(255,255,255,.45)');grad.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);
+  const halo=new T.CanvasTexture(gradientCanvas);
   function burst() {
     onBurst();
     prop.removeFromParent();
@@ -57199,6 +57255,10 @@ function createGrenade(T, scene, onBurst) {
     shake = .55;
     lamp.position.copy(prop.position);
     particle('flash',ico,.14,0xfffbd9,true);
+    const glow=new T.Sprite(new T.SpriteMaterial({map:halo,color:0xff943b,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));
+    glow.position.copy(prop.position);glow.renderOrder=4;
+    particles.push({kind:'halo',mesh:glow,life:.44,age:0});
+    scene.add(glow);
     for (let i=0; i<60; i++) {
       const angle = i*2.4 + random(-.25,.25);
       let p, speed;
@@ -57216,7 +57276,7 @@ function createGrenade(T, scene, onBurst) {
       } else {
         const spark = i%2 === 0;
         p = particle(spark?'spark':'chip',spark?box:chip,random(.65,1.2),spark?0xffb827:0x454849,spark);
-        if (spark) p.mesh.scale.set(.033,.033,random(.3,.72));
+        if (spark) {p.mesh.scale.set(.038,.038,random(.46,1.05));p.mesh.material.blending=T.AdditiveBlending;}
         else p.mesh.scale.setScalar(random(.05,.135));
         speed = random(3,12);
         p.v.y = random(2,11);
@@ -57238,7 +57298,10 @@ function createGrenade(T, scene, onBurst) {
     const t = p.age/p.life;
     const mat = mesh.material;
     mat.opacity = 1-t;
-    if (kind==='flash' || kind==='wave') {
+    if(kind==='halo'){
+      mesh.scale.setScalar(7+8*t);
+      mat.opacity=(1-t)**2;
+    } else if (kind==='flash' || kind==='wave') {
       const end = kind==='flash' ? 2.3 : 5.5;
       mesh.scale.setScalar(end-(end-.4)*(1-t)**2);
     } else if (kind==='mark') {
@@ -57256,7 +57319,9 @@ function createGrenade(T, scene, onBurst) {
       mesh.rotation.y += dt*.65;
       mesh.rotation.x += dt*.28;
       mesh.scale.setScalar(p.max-(p.max-.3)*(1-t)**2);
-      mat.color.lerpColors(ash,coal,t);
+      mat.color.lerpColors(ash,coal,Math.sqrt(t));
+      mat.emissive.setHex(0xff480c);mat.emissiveIntensity=.68*(1-t)**8;
+      v.x*=Math.exp(-dt*.78);v.z*=Math.exp(-dt*.78);
       mat.opacity = .78*Math.min(t/.15,(1-t)/.85);
     } else {
       v.y -= 20*dt;
@@ -57268,7 +57333,7 @@ function createGrenade(T, scene, onBurst) {
         v.z *= .65;
         p.bounced=true;
       }
-      if (kind==='spark') mesh.lookAt(target.copy(mesh.position).add(v));
+      if (kind==='spark') {mesh.lookAt(target.copy(mesh.position).add(v));mesh.scale.z*=Math.exp(-dt*2);mat.color.lerpColors(yellow,orange,t);}
       else mesh.rotation.x += dt*9;
     }
   }
@@ -57528,7 +57593,7 @@ function createGrenade(T, scene, onBurst) {
   function startEngine(THREE) {
     renderer = new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(59,1,.035,430);
     scene.add(camera);
@@ -57562,7 +57627,7 @@ function createGrenade(T, scene, onBurst) {
         if (round.done) finishRound();
         else {
           camera.rotation.x -= priorKick;
-          controls.update(dt,(equipment===0?5:equipment===2?3:4)*(ads?.56:1));
+          controls.update(dt);
           targets.update(elapsed);
           grenade.update(elapsed);
           if (controls.touch && ads) targets.assist(camera,dt);
@@ -57583,7 +57648,7 @@ function createGrenade(T, scene, onBurst) {
         }
       } else if (state==='ready') targets.update(dt);
       range.update(dt);
-      weapons.update(dt,{ads,moving:state==='playing'&&controls.moving,reloading:reloadRemaining>0,active:state==='playing'});
+      weapons.update(dt,{ads,moving:state==='playing'&&controls.moving,reloading:reloadRemaining>0,remaining:reloadRemaining,active:state==='playing'});
       const zoom = weapons.adsAmount;
       const fov = 59+(weaponData[equipment].fov-59)*zoom;
       if (Math.abs(camera.fov-fov)>.012) { camera.fov=fov; camera.updateProjectionMatrix(); }

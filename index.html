@@ -230,9 +230,12 @@ body{grid-template-rows:76px minmax(190px,1fr) auto 29px;grid-template-columns:m
  .weapon-copy{width:100%}
  .weapon-card canvas{height:21px}
 }
+#touch-crouch{width:46px;height:46px;right:calc(6% + 69px);bottom:calc(19% + 122px)}
+#touch-controls #touch-crouch[aria-pressed=true]{background:#92651be6;border-color:#ffdb93;color:#fff}
 #touch-jump{width:46px;height:46px;right:6%;bottom:calc(19% + 122px)}
 #touch-jump:active{background:#aa7d34cc}
 @media(max-height:600px) and (orientation:landscape){
+  #touch-crouch{right:calc(13% + 112px);bottom:calc(12% + 50px)}
   #touch-jump{right:1.5%;bottom:calc(10% + 28px)}
 }
 #touch-grenade {
@@ -284,6 +287,7 @@ body{grid-template-rows:76px minmax(190px,1fr) auto 29px;grid-template-columns:m
     <div id="hitmarker"></div><div id="hit-feedback" aria-live="polite"></div>
     <div id="touch-controls">
       <div id="joystick" aria-label="移动摇杆"><i id="joystick-knob"></i></div>
+      <button id="touch-crouch" aria-label="下蹲" aria-pressed="false"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="5" r="2.3"/><path d="M12 9l-6 6 9-1-4 6H6m5-10 4 2 5-2M3 22h18"/></svg></button>
       <button id="touch-jump" aria-label="跳跃"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10l7-7 7 7M12 3v13M5 21h14"/></svg></button>
       <button id="touch-grenade" aria-label="投掷手雷">
         <svg viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(28deg)">
@@ -55083,8 +55087,22 @@ const collisionModule = (() => {
     }
 
     function move(position, dx, dz, body, dt) {
-      const feet=position.y-1.75;
-      const active=shape=>shape.highY>feet+EPS && shape.lowY<feet+HEAD-EPS;
+      const feet=position.y-(body.eye??1.75);
+      const target=body.crouched?1:1.75;
+      body.eye=body.eye??1.75;
+      if(body.eye<target){
+        for(const shape of nearby(position.x,position.z,0,0)){
+          if(shape.lowY>=feet+body.eye+.1-EPS && shape.lowY<feet+HEAD-EPS &&
+             penetration(shape,position.x,position.z)){
+            body.crouched=true;
+            break;
+          }
+        }
+      }
+      const goal=body.crouched?1:1.75;
+      body.eye+=Math.max(-5*dt,Math.min(5*dt,goal-body.eye));
+      const height=body.eye+.1;
+      const active=shape=>shape.highY>feet+EPS && shape.lowY<feet+height-EPS;
 
       // A restored or externally positioned camera may start overlapping a prop.
       for (let i = 0; i < 8; i++) {
@@ -55118,13 +55136,13 @@ const collisionModule = (() => {
       for(const shape of nearby(position.x,position.z,0,0)){
         if(!penetration(shape,position.x,position.z)) continue;
         if(shape.highY<=feet+EPS) floor=Math.max(floor,shape.highY);
-        if(shape.lowY>=feet+HEAD-EPS) ceiling=Math.min(ceiling,shape.lowY-HEAD);
+        if(shape.lowY>=feet+height-EPS) ceiling=Math.min(ceiling,shape.lowY-height);
       }
       const next=feet+body.vy*dt-9*dt*dt;
       body.vy-=18*dt;
       body.grounded=next<=floor+EPS;
       if(body.grounded || next>=ceiling) body.vy=0;
-      position.y=1.75+Math.max(floor,Math.min(next,ceiling));
+      position.y=body.eye+Math.max(floor,Math.min(next,ceiling));
     }
 
     // Sphere against each solid prism, including rounded contacts along its rims.
@@ -55774,7 +55792,7 @@ const localeModule = (() => {
       title:'RangeWorks · 低模战术靶场', description:'RangeWorks 是一座程序化建模的 3D 靶场，支持键鼠和触屏游玩。',
       language:'语言', range:'靶场', modes:'训练模式', help:'操作指南', settings:'设置', mute:'静音', unmute:'开启声音', fullscreen:'全屏', exitFullscreen:'退出全屏', fullscreenUnsupported:'当前浏览器不支持全屏',
       viewport:'3D 靶场', canvas:'3D 射击区，点击进入训练', direction:'朝向', stats:'回合统计', score:'得分', accuracy:'命中率', timeLeft:'剩余时间', ammoLeft:'剩余弹数', reactionTargets:'反应靶', combo:'连击倍率',
-      moveStick:'移动摇杆', reload:'换弹', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
+      moveStick:'移动摇杆', reload:'换弹', crouch:'下蹲', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
       weapon0:'战术手枪', weapon1:'突击步枪', weapon2:'狙击步枪', move:'移动', shoot:'射击', leftClick:'左键射击', rightClick:'右键瞄准', alpine:'高山靶场', close:'关闭',
       modeFree:'自由训练', modePatrol:'人机巡逻', patrolDesc:'东区货场 · 9 台训练机器人，不会还击，倒地 4 秒后重生。', modeTimed:'限时挑战', modePrecision:'精准射击', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', precisionDesc:'用 15 发子弹挑战远距离靶心。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
       chooseMode:'选择训练模式', rangeSettings:'靶场设置', volume:'音效音量', sensitivity:'视角灵敏度', pixel:'低像素模式', pixelDesc:'降低渲染分辨率，呈现像素边缘。', done:'完成',
@@ -55784,11 +55802,11 @@ const localeModule = (() => {
     },
     en: {
       navigation:'Main navigation', boardTime:'Time', desktopControls:'Keyboard and mouse', touchControls:'Touch controls',
-      title:'RangeWorks · Low-poly tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Bot patrol', patrolDesc:'East depot · 9 unarmed robots. Respawn in 4 seconds.', modeTimed:'Time attack', modePrecision:'Precision', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', precisionDesc:'Use 15 rounds to challenge distant bullseyes.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', pixel:'Low-resolution mode', pixelDesc:'Reduce render resolution for pixelated edges.', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Hold right mouse button', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
+      title:'RangeWorks · Low-poly tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', crouch:'Crouch', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Bot patrol', patrolDesc:'East depot · 9 unarmed robots. Respawn in 4 seconds.', modeTimed:'Time attack', modePrecision:'Precision', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', precisionDesc:'Use 15 rounds to challenge distant bullseyes.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', pixel:'Low-resolution mode', pixelDesc:'Reduce render resolution for pixelated edges.', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Hold right mouse button', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
     },
     ru: {
       navigation:'Главное меню', boardTime:'Время', desktopControls:'Клавиатура и мышь', touchControls:'Сенсорное управление',
-      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Патруль', patrolDesc:'Восточный склад · 9 безоружных роботов. Возрождение через 4 с.', modeTimed:'На время', modePrecision:'Точность', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', precisionDesc:'15 патронов для дальних попаданий в центр.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', pixel:'Низкое разрешение', pixelDesc:'Снижает разрешение рендера для пиксельных краёв.', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Удерживайте правую кнопку', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
+      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', crouch:'Присесть', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Патруль', patrolDesc:'Восточный склад · 9 безоружных роботов. Возрождение через 4 с.', modeTimed:'На время', modePrecision:'Точность', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', precisionDesc:'15 патронов для дальних попаданий в центр.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', pixel:'Низкое разрешение', pixelDesc:'Снижает разрешение рендера для пиксельных краёв.', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Удерживайте правую кнопку', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
     }
   };
   let current = 'en';
@@ -55802,7 +55820,7 @@ const localeModule = (() => {
     document.querySelectorAll('[data-i18n]').forEach(node=>node.textContent=t(node.dataset.i18n));
     [['#reload-msg','reloading']].forEach(x=>text(...x));
     document.querySelectorAll('.weapon-copy b').forEach(node=>node.textContent=t('weapon'+node.closest('[data-weapon]').dataset.weapon));
-    const labels=[['nav','navigation'],['[data-open=settings]','settings'],['#viewport','viewport'],['#world','canvas'],['.compass','direction'],['.score-hud','stats'],['#joystick','moveStick'],['#touch-jump','jump'],['#touch-grenade','grenade'],['#touch-reload','reload'],['#touch-ads','aim'],['#touch-fire','fire'],['#pause','pause'],['.arsenal','arsenal'],['#close-modal','close'],['#language','language']];
+    const labels=[['nav','navigation'],['[data-open=settings]','settings'],['#viewport','viewport'],['#world','canvas'],['.compass','direction'],['.score-hud','stats'],['#joystick','moveStick'],['#touch-crouch','crouch'],['#touch-jump','jump'],['#touch-grenade','grenade'],['#touch-reload','reload'],['#touch-ads','aim'],['#touch-fire','fire'],['#pause','pause'],['.arsenal','arsenal'],['#close-modal','close'],['#language','language']];
     labels.forEach(([s,k])=>attr(s,'aria-label',k));
     attr('[data-open=settings]','title','settings');
     const select=document.getElementById('language'); if(select) select.value=current;
@@ -56693,14 +56711,20 @@ const controlsModule = (() => {
       aim(false);
     }
 
-    const body={grounded:true,vy:0};
+    const body={grounded:true,vy:0,eye:1.75,crouched:false};
+    const crouchButton=document.getElementById('touch-crouch');
+    function setCrouch(value){
+      body.crouched=value;
+      crouchButton.setAttribute('aria-pressed',String(value));
+    }
+    function toggleCrouch(){setCrouch(!body.crouched)}
     function jump(){
       if(!enabled || !body.grounded) return;
       body.grounded=false;
       body.vy=6.6;
     }
     function reset() {
-      body.grounded=true;body.vy=0;
+      body.grounded=true;body.vy=0;body.eye=1.75;setCrouch(false);
       clearInput();
       camera.rotation.order = 'YXZ';
       camera.rotation.set(-0.025, 0, 0, 'YXZ');
@@ -56810,6 +56834,7 @@ const controlsModule = (() => {
         keys.add(event.code);
       } else if (!event.repeat) {
         if (event.code === 'Escape') pause();
+        if (event.code === 'KeyC') toggleCrouch();
         if (event.code === 'KeyV') callbacks.onGrenade();
         if (event.code === 'KeyR') callbacks.onReload();
         if (/^Digit[123]$/.test(event.code)) callbacks.onEquip(slots[Number(event.code.slice(-1)) - 1]);
@@ -56899,6 +56924,7 @@ const controlsModule = (() => {
         if (enabled && !button.disabled && event.detail === 0) action();
       });
     }
+    bindTouchAction(crouchButton,toggleCrouch);
     bindTouchAction(document.getElementById('touch-jump'),jump);
     bindTouchAction(adsButton, () => aim(!aiming));
     bindTouchAction(reloadButton, callbacks.onReload);
@@ -56910,7 +56936,7 @@ const controlsModule = (() => {
       let forward = -stick.y + Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
       const length = Math.hypot(side, forward);
       walking = length > 0.07;
-      if (!walking && body.grounded) return;
+      if (!walking && body.grounded && body.eye===(body.crouched?1:1.75)) return;
       side = walking ? side/length : 0;
       forward = walking ? forward/length : 0;
       const count=Math.max(1,Math.ceil(dt*90));
@@ -56919,7 +56945,9 @@ const controlsModule = (() => {
       const cosine = Math.cos(camera.rotation.y);
       const dx = (side * cosine - forward * sine) * step;
       const dz = -(side * sine + forward * cosine) * step;
-      for(let i=0;i<count;i++) callbacks.movePlayer(camera.position, dx, dz,body,dt/count);
+      const wasCrouched=body.crouched;
+      for(let i=0;i<count;i++) callbacks.movePlayer(camera.position,dx,dz,body,dt/count);
+      if(body.crouched!==wasCrouched)setCrouch(body.crouched);
     }
 
     showTouch(touch);
@@ -57106,10 +57134,10 @@ const uiModule = (() => {
 
   function helpPanel(touch) {
     const controls = touch ? [
-      [tr('move'), tr('touchMove')], [tr('jump'),'↑'], [tr('turnView'), tr('touchLook')], [tr('shoot'), tr('fireButton')],
+      [tr('move'), tr('touchMove')], [tr('jump'),'↑'], [tr('crouch'),'↓'], [tr('turnView'), tr('touchLook')], [tr('shoot'), tr('fireButton')],
       [tr('aim'), tr('touchAim')], [tr('reload'), tr('touchReload')], [tr('grenade'), tr('touchGrenade')], [tr('switchWeapon'), tr('touchWeapons')],
     ] : [
-      [tr('move'), '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], [tr('jump'),'<kbd>Space</kbd>'], [tr('turnView'), tr('mouseMove')],
+      [tr('move'), '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], [tr('jump'),'<kbd>Space</kbd>'], [tr('crouch'),'<kbd>C</kbd>'], [tr('turnView'), tr('mouseMove')],
       [tr('shoot'), tr('mouseFire')], [tr('aim'), tr('mouseAim')], [tr('reload'), '<kbd>R</kbd>'],
       [tr('switchWeapon'), '<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>'], [tr('pauseTraining'), '<kbd>ESC</kbd>'],
     ];

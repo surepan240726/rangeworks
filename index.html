@@ -56380,14 +56380,30 @@ const targetsModule = (() => {
         const dx = hit.uv.x - 0.5
         const dy = hit.uv.y * PLATE_HEIGHT - CENTER_Y
         const bullseye = dx * dx + dy * dy <= CENTER_RADIUS * CENTER_RADIUS
+        return knockDown(plate,bullseye)
+      }
+      return null
+    }
+
+    function knockDown(plate,bullseye) {
         const measuresReaction = mode === 'reaction' || (mode === 'free' && plate.spec.type === 'popup')
         const reactionMs = measuresReaction ? Math.round((clock - plate.litAt) * 1000) : null
         setState(plate, 'falling')
         plate.wake = clock + 1.5
         reactionDelay = 0.45 + Math.random() * 0.7
         return { bullseye, reactionMs }
+    }
+
+    function blast(origin,radius) {
+      const hits=[]
+      for(const plate of plates){
+        if(!plate.station.visible || !['up','rising'].includes(plate.state)) continue
+        // The visible shockwave is a ground circle. Track the moving target's base.
+        plate.mount.getWorldPosition(candidate)
+        const dx=candidate.x-origin.x, dz=candidate.z-origin.z
+        if(dx*dx+dz*dz<=radius*radius) hits.push(knockDown(plate,false))
       }
-      return null
+      return hits
     }
 
     const gaze = new THREE.Vector3()
@@ -56420,7 +56436,7 @@ const targetsModule = (() => {
 
     reset('free')
     return {
-      reset, update, shoot, assist,
+      reset, update, shoot, blast, assist,
       get reactionReady() {
         return mode === 'reaction' && plates.some(plate => plate.state === 'up' || plate.state === 'rising')
       }
@@ -56880,7 +56896,7 @@ const roundModule = (() => {
         return 'C';
       },
 
-      shoot(hit) {
+      shoot(hit, targetCount=1) {
         if (this.done) return;
         this.shots++;
         if (this.mode === 'precision') this.ammoLeft--;
@@ -56892,7 +56908,7 @@ const roundModule = (() => {
             this.combo++;
             this.multiplier = Math.min(4, 1 + Math.floor(this.combo / 5));
           }
-          this.score += (hit.bullseye ? 300 : 100) * this.multiplier;
+          this.score += (hit.bullseye ? 300 : 100) * this.multiplier * targetCount;
           if (Number.isFinite(hit.reactionMs) && hit.reactionMs >= 0) {
             this.reactions.push(hit.reactionMs);
           }
@@ -57201,6 +57217,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   const ico = new T.IcosahedronGeometry(1, 0);
   const box = new T.BoxGeometry();
   const chip = new T.TetrahedronGeometry(1, 0);
+  const blastRadius = 5.5;
   const wave = new T.RingGeometry(.75, 1, 18);
   const mark = new T.CircleGeometry(1.35, 9);
   const prop = new T.Group();
@@ -57292,7 +57309,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);
   const halo=new T.CanvasTexture(gradientCanvas);
   function burst() {
-    onBurst();
+    onBurst(prop.position,blastRadius);
     prop.removeFromParent();
     throwButton.disabled = false;
     flashAge = 0;
@@ -57346,7 +57363,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       mesh.scale.setScalar(7+8*t);
       mat.opacity=(1-t)**2;
     } else if (kind==='flash' || kind==='wave') {
-      const end = kind==='flash' ? 2.3 : 5.5;
+      const end = kind==='flash' ? 2.3 : blastRadius;
       mesh.scale.setScalar(end-(end-.4)*(1-t)**2);
     } else if (kind==='mark') {
       mat.opacity *= .68;
@@ -57643,7 +57660,20 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     camera = new THREE.PerspectiveCamera(59,1,.035,430);
     scene.add(camera);
     range = createRange(THREE,scene);
-    grenade = createGrenade(THREE,scene,audio.explosion,range.sphereContact);
+    grenade = createGrenade(THREE,scene,(origin,radius)=>{
+      audio.explosion();
+      if(round.done || state!=='playing') return;
+      const hits=targets.blast(origin,radius);
+      const before=round.score;
+      // Count one attempt per grenade, awarding points for every plate.
+      round.shoot(hits[0],hits.length);
+      if(hits.length){
+        audio.hit(false);
+        showHit(hits[0],round.score-before);
+      }
+      refresh();
+      if(round.done) finishRound();
+    },range.sphereContact);
     targets = createTargets(THREE,scene);
     weapons = createWeapons(THREE,camera,scene);
     controls = createControls(THREE,camera,canvas,{

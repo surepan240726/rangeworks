@@ -247,7 +247,9 @@ body{grid-template-rows:76px minmax(190px,1fr) auto 29px;grid-template-columns:m
   #touch-grenade {right:calc(13% + 58px);bottom:calc(12% + 50px)}
 }
 #objective:not([hidden]){display:flex;align-items:center;gap:7px;background:#102222ed;border-left:3px solid currentColor;border-radius:3px;margin-top:6px;padding:5px 9px;font:700 13px/1.2 var(--sans);width:max-content;white-space:pre;text-shadow:none}
-#objective b{font:900 20px/1 monospace}
+#objective b{display:flex;align-items:center;gap:3px;font:900 20px/1 monospace}
+#objective b i{font-style:normal}
+#objective b small:not(:empty){font:bold 13px/1 monospace;color:#122522;background:#ffdc83;padding:3px;border-radius:3px}
 @media(max-height:500px){.mode-hud:has(#objective:not([hidden])) h1{display:none}}
 #mini-map{pointer-events:auto;display:block;touch-action:manipulation;margin-top:7px;width:clamp(164px,16vw,232px);padding:0;border:1px solid #aec9bd8c;border-radius:6px;overflow:hidden;box-shadow:0 2px 8px #101c203d;background:#13211d}
 #mini-map canvas{display:block;width:100%;height:auto}
@@ -287,7 +289,7 @@ body{grid-template-rows:76px minmax(190px,1fr) auto 29px;grid-template-columns:m
       <div class="eyebrow"><span class="status-dot"></span><span id="session-label">RANGE STANDBY</span></div>
       <h1 id="mode-title">自由训练</h1>
       <button class="mode-cycle" data-open="modes"><span id="mode-en">FREE TRAINING</span><span data-icon="chevron"></span></button>
-      <div id="objective" hidden><b>↑</b><span></span></div>
+      <div id="objective" hidden><b><i>↑</i><small></small></b><span></span></div>
       <button type="button" id="mini-map" aria-expanded="false" aria-label="小地图" title="M"><canvas></canvas></button>
     </section>
     <div class="compass" aria-label="朝向"><div class="compass-lane" id="compass-lane"></div><i></i></div>
@@ -54983,12 +54985,12 @@ const collisionModule = (() => {
     return hull;
   }
 
-  function footprint(template, matrix) {
+  function footprint(template, matrix, surface) {
     const m = matrix.elements;
     const {min, max} = template.box;
     const lowY = m[13] + m[1]*(m[1] < 0 ? max.x : min.x) + m[5]*(m[5] < 0 ? max.y : min.y) + m[9]*(m[9] < 0 ? max.z : min.z);
     const highY = m[13] + m[1]*(m[1] < 0 ? min.x : max.x) + m[5]*(m[5] < 0 ? min.y : max.y) + m[9]*(m[9] < 0 ? min.z : max.z);
-    if (highY <= FOOT) return null;
+    if (highY <= FOOT && surface!=='cellar' && surface!=='step') return null;
     const world = template.vertices.map(({x, y, z}) => ({
       x: m[0]*x + m[4]*y + m[8]*z + m[12],
       y: m[1]*x + m[5]*y + m[9]*z + m[13],
@@ -55068,7 +55070,7 @@ const collisionModule = (() => {
 
     function add(geometry, matrix, surface) {
       if (!templates.has(geometry)) templates.set(geometry, geometryTemplate(geometry));
-      const shape = footprint(templates.get(geometry), matrix);
+      const shape = footprint(templates.get(geometry), matrix,surface);
       if (!shape) return;
       shape.surface=surface;
       shapes.push(shape);
@@ -55149,7 +55151,7 @@ const collisionModule = (() => {
         dz = (1-hit.t) * (dz - inward*hit.nz);
       }
 
-      let floor=0, ceiling=Infinity, surface=null;
+      let floor=baseHeight(position.x,position.z), ceiling=Infinity, surface=null;
       for(const shape of nearby(position.x,position.z,0,0)){
         if(!penetration(shape,position.x,position.z)) continue;
         if(shape.highY<=feet+EPS+climb(shape) && shape.highY>floor){
@@ -55168,7 +55170,8 @@ const collisionModule = (() => {
 
     // Sphere against each solid prism, including rounded contacts along its rims.
     function sphereContact(p,r){
-      let hit=p.y<r?{depth:r-p.y,nx:0,ny:1,nz:0}:null;
+      const ground=baseHeight(p.x,p.z);
+      let hit=p.y<ground+r?{depth:ground+r-p.y,nx:0,ny:1,nz:0}:null;
       for(const shape of nearby(p.x,p.z,0,0)){
         const dy=p.y-Math.max(shape.lowY,Math.min(shape.highY,p.y));
         if(Math.abs(dy)>=r)continue;
@@ -55217,6 +55220,9 @@ const collisionModule = (() => {
   return { createRangeCollision };
 })();
 
+function baseHeight(x,z){
+  return x>=75&&x<=105.56&&Math.abs(z+25)<=3.7?-3.36:0;
+}
 const helipad={x:66,z:-13,y:5.88,r:3.65};
 const patrolBlocks=[-37,-13,11].flatMap(z=>[45,64,83].map(x=>[x,z]));
 // scene.js
@@ -55727,10 +55733,61 @@ const sceneModule = (() => {
       }
     }
     // East depot: a second yard linked by three open gates.
-    const apron=new THREE.Mesh(new THREE.PlaneGeometry(62,76),floor.material);
-    apron.rotation.x=-halfPi;apron.position.set(66,-.018,-13);apron.receiveShadow=true;root.add(apron);
-    const extension=apron.clone();
-    extension.scale.x=36/62;extension.position.x=115;root.add(extension);
+    const steel='#394d59', tread='#71848a', warning='#efab39';
+    function rail(x,y,z,length,alongZ){
+      const n=Math.ceil(length/3.1);
+      for(let k=0;k<=n;k++){
+        const u=length*(k/n-.5);
+        box(x+(alongZ?0:u),y+.5,z+(alongZ?u:0),.056,1,.056,steel);
+      }
+      for(const h of [.48,1])box(x,y+h,z,alongZ?.065:length,.065,alongZ?length:.065,h===1?warning:steel);
+    }
+    // Surface strips leave two real stair openings above the service gallery.
+    function pavement(x0,x1,z0,z1,tint){
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),new THREE.MeshLambertMaterial({map:groundTexture,color:tint}));
+      m.rotation.x=-halfPi;m.position.set((x0+x1)/2,-.018,(z0+z1)/2);
+      m.receiveShadow=true;root.add(m);
+    }
+    for(const [lo,hi,left,right,tint] of [[35,92.8,75,82.56,0xcbdfff],[92.8,133,98,105.56,0xf7c8b3]]){
+      pavement(lo,hi,-51,-26.2,tint);pavement(lo,hi,-23.8,25,tint);
+      pavement(lo,left,-26.2,-23.8,tint);pavement(right,hi,-26.2,-23.8,tint);
+    }
+    function sub(x,y,z,w,h,d,color,kind='cellar'){
+      part('box',x,y,z,w,h,d,color,0,0,0,false,kind);
+    }
+    sub(90.28,-3.46,-25,30.56,.2,7.4,'#465262');
+    sub(90.28,-.14,-25,15.44,.28,7.4,'#323e49');
+    for(const sign of [-1,1]){
+      const end=90.28+sign*11.5;
+      sub(end,-1.68,-27.45,7.56,3.36,2.5,'#465869');
+      sub(end,-1.68,-22.55,7.56,3.36,2.5,'#465869');
+      sub(90.28,-1.68,-25+sign*3.58,15.44,3.36,.24,'#586771');
+      sub(90.28,-1.38,-25+sign*3.44,15.44,.31,.08,sign>0?'#f4913c':'#3ba6c2');
+      for(let i=0;i<28;i++){
+        const h=(i+1)*.12;
+        const x=90.28+sign*(7.72+(i+.5)*.27);
+        sub(x,-3.36+h/2,-25,.27,h,2.4,i%2?'#758899':'#596974','step');
+      }
+      const gate=90.28+sign*15.28;
+      for(const side of [-1,1]){
+        box(gate,1.23,-25+side*1.31,.16,2.46,.16,'#344855');
+        rail(end,0,-25+side*1.26,7.56,false);
+      }
+      box(gate,2.55,-25,.2,.56,2.85,'#1c3941');
+      picture(lettering(sign<0?'B1   /   C ↓':'B1   /   B ↓','#9fffe0'),gate+sign*.12,2.55,-25,2.68,.52,0,sign*halfPi);
+      for(const x of [84,89,94,97]){
+        sub(x,-1.8,-25+sign*3.24,.31,3,.36,'#293643');
+        sub(x,-2.72,-25+sign*2.9,1.44,1.28,.8,'#334c5a');
+      }
+    }
+    for(const x of [84,88,92,96]){
+      const panel=new THREE.Mesh(new THREE.BoxGeometry(.48,.06,3.6),new THREE.MeshBasicMaterial({color:0xceffff}));
+      panel.position.set(x,-.33,-25);root.add(panel);
+    }
+    for(const [x,z] of [[86,-23.6],[93,-26.35]]){
+      sub(x,-2.22,z,1.48,2.28,1.18,'#253947');
+      for(let j=0;j<4;j++)sub(x,-1.42-j*.38,z,1.51,.09,1.21,'#5ec1bf');
+    }
     for(let i=0;i<16;i++){
       wallBay(36+6*i,northWallZ,0,i);wallBay(36+6*i,southWallZ,Math.PI,i);
     }
@@ -55758,15 +55815,15 @@ const sceneModule = (() => {
         box(101+side*4,3.45,z,1,6.9,.85,'#cd7237');
         box(101+side*4,.5,z,1.55,1,1.8,'#495a63');
         box(101+side*4,6.9,z,1,.65,8,'#704830');
-        crate(101+side*2.5,0,z+side*3,1.3);
+        crate(101+side*2.5,0,z+3+side*1.25,1.3);
       }
       box(101,7.42,z,11,.76,1.3,'#f2ac47');
       box(101,6.8,z,2,.56,1.5,'#31434d');
       box(101,5.74,z,.08,1.65,.08,'#374446');
       box(101,4.84,z,.64,.35,.64,'#ec9535');
-      container(119,0,z-3,9,0,olive,'C / 07');
-      container(119,0,z+3,9,0,ochre,'C / 08');
-      if(z!==-13)container(119,3.09,z-3,9,0,pale,'TRANSFER');
+      container(119,0,z-.25,9,.06,['#ae5534','#7b3424','#e39a59'],'C / 07');
+      container(119,0,z+3.6,9,0,ochre,'C / 08');
+      if(z!==-13)container(119,3.09,z-.25,9,.06,pale,'TRANSFER');
       for(let x=95;x<128;x+=3)paintedStripe(x,.01,z,1.5,.012,.12,'#ffe5a5');
     }
     for(const x of [109,111])paintedStripe(x,.01,-13,.14,.012,70,'#677476');
@@ -55785,14 +55842,8 @@ const sceneModule = (() => {
       paintedStripe(x,.001,-13,5,.01,70,'#85857b');
       for(let z=-46;z<23;z+=4)paintedStripe(x,.012,z,.12,.01,1.8,'#f5d492');
     }
-    // Face approaching runners on the west end of the stacked freight bay.
-    box(78.74,2.04,-15,.1,1.15,2.76,'#64391c');
-    picture(lettering('←  C','#fff5d7','#ba501d'),78.67,2.04,-15,2.72,1.1,0,-halfPi);
-    for(const x of [78,81,84,87]){
-      for(const side of [-1,1])part('box',x,.02,-19+side*.34,1.05,.014,.19,'#ffbd54',0,side*.7,0,false,false);
-    }
     // Two freight bridges, a crosswalk and a raised observation deck.
-    const steel='#394d59', tread='#71848a', warning='#efab39';
+
     function deck(x,y,z,w,d){
       part('box',x,y-.14,z,w,.28,d,steel,0,0,0,true,'deck');
     }
@@ -55818,30 +55869,29 @@ const sceneModule = (() => {
       for(const sign of [-1,1]){
         const edge=z+1.58*sign;
         box(63,3.34,edge,40,.19,.25,warning);
-        for(const x of [45,50,60,72,80]){
-          box(x,4.02,edge,3,.84,.21,'#485f68');
-          box(x,4.48,edge,3,.09,.26,warning);
-        }
+        if((z===-25&&sign===1)||(z===-1&&sign===-1)){
+          rail(48,3.6,edge,10,false);rail(69.5,3.6,edge,27,false);
+        }else rail(63,3.6,edge,40,false);
       }
-
     }
     deck(54.5,3.6,-13,3.1,20.6);
     for(const z of [-19,-10,-6]){
       box(54.5,1.66,z,.48,3.32,.52,steel);
       box(54.5,.69,z,.55,.4,.56,warning);
     }
-    for(const side of [-1,1]){
-      for(const z of [-19,-7]){
-        box(54.5+side*1.46,4.05,z,.13,.9,5,steel);
-        box(54.5+side*1.46,4.54,z,.15,.08,5,warning);
-      }
-    }
+    rail(53.04,3.6,-13,20.6,true);
+    rail(55.96,3.6,-20.15,6.3,true);
+    rail(55.96,3.6,-8.35,11.3,true);
     // A separate spur leaves the main bridge clear below the lookout.
     deck(58,3.6,-15.5,4,3);
     stairs(56.1,3.6,-15.5,1,19,2.6);
     // Rooftop landing zone, flush with the last tread.
     const {x:hx,y:hy,z:hz,r:hr}=helipad;
     deck(hx,hy,hz,10,10);
+    for(const side of [-1,1])rail(hx,hy,hz+side*4.94,9.88,false);
+    rail(hx+4.94,hy,hz,9.88,true);
+    rail(hx-4.94,hy,-11.08,6.04,true);
+    rail(hx-4.94,hy,-17.47,.94,true);
     const landing=painted(768,768,(g,c)=>{
       g.translate(384,384);
       g.scale(76.8,76.8);
@@ -55876,6 +55926,8 @@ const sceneModule = (() => {
     // Keep all patrol lanes clear around the central structures.
     patrolBlocks.forEach(([x,z],i)=>{
       const code='B0'+(i+1);
+      if(i===2)z+=1.1;
+      if(i===0){x-=.8;z+=1.4}
       if(i===2){
         // North relay: tapered red-and-white mast with a directional antenna.
         box(x,.58,z,5,1.16,5,'#616d70');
@@ -55903,7 +55955,11 @@ const sceneModule = (() => {
         }
         box(x,6.7,z,5.4,.42,.55,'#ffb254');
         bags(x,z-4,6);
-      }else if(i===4 || i===0 || i===8){
+      }else if(i===8){
+        // Recessed loading bay and two offset cover lines.
+        container(x-3,0,z+2,7,halfPi,blue,code);
+        bags(x+2,z+.8,5,.55,4);crate(x+3,0,z+5,1.2);
+      }else if(i===4 || i===0){
 
         // Open-sided freight sheds with a clerestory and numbered fascia.
         for(const s of [-1,1]){
@@ -55919,11 +55975,20 @@ const sceneModule = (() => {
         box(x,5.28,z,3,.76,7,'#9cbec4');
         box(x,5.74,z,3.6,.18,7.5,'#334549');
         crate(x+2,0,z+2,1.1);crate(x-2,0,z-2,1.25);
-      }else if(i%2){
-        container(x,0,z+2,8,0,i===1?blue:ochre,code);
-        container(x,0,z-2,8,0,olive,'ALPINE');
-        if(i===5)container(x,3.09,z+2,8,0,blue,'DEPOT');
-        crate(x-4,0,z-4.6,.95);
+      }else if(i===5){
+        container(x,0,z+2.8,9,.13,blue,code);
+        container(x,3.09,z+2.8,9,.13,pale,'DEPOT');
+        bags(x+3,z-.3,4,-.25);
+      }else if(i===1){
+        container(x-3.6,0,z+1,8,halfPi,blue,code);
+        container(x+1.6,0,z+4.3,6.6,.05,olive,'ALPINE');
+        crate(x+3,0,z-2,1.3);
+      }else if(i===3){
+        container(x,0,z+2.6,8,-.3,blue,code);
+        bags(x-1,z-1,6,.28);crate(x+4,0,z-3,1.2);
+      }else if(i===7){
+        container(x,0,z,9,.77,blue,code);
+        bags(x+3,z+4,4,.35);tires(x-4,z-4,4);
       }else{
         for(const s of [-1,1]){
           bags(x,z+s*3,5,0,3);crate(x+s*3,0,z,1.15);tires(x-s*3,z+s,3);
@@ -57560,6 +57625,12 @@ function createMiniMap(solids,camera,patrol){
       g.beginPath();g.moveTo(X(x)-12,Z(z)-7);g.lineTo(X(x),Z(z));g.lineTo(X(x)-12,Z(z)+7);g.stroke();
     }
   }
+  g.strokeStyle='#7affda';g.lineWidth=4;g.setLineDash([6,5]);
+  g.beginPath();g.moveTo(X(75),Z(-25));g.lineTo(X(105.56),Z(-25));g.stroke();g.setLineDash([]);
+  for(const x of [75,105.56]){
+    g.fillStyle='#113b40';g.fillRect(X(x)-15,Z(-25)-13,30,26);
+    g.fillStyle='#8affda';g.font='bold 20px monospace';g.fillText('B1',X(x)-12,Z(-25)+7);
+  }
   g.fillStyle='#1b3138';g.beginPath();g.arc(X(helipad.x),Z(helipad.z),19,0,Math.PI*2);g.fill();
   g.fillStyle='#fff1c9';g.textAlign='center';g.textBaseline='middle';g.font='bold 31px sans-serif';
   g.fillText('H',X(helipad.x),Z(helipad.z));
@@ -57611,6 +57682,34 @@ function createPatrol(T,scene,range,camera){
   }
   const routes=patrolBlocks.concat([-37,-13,11].flatMap(z=>[[101,z],[119,z]]))
     .map(([x,z])=>[[x-7,z-8],[x+7,z-8],[x+7,z+8],[x-7,z+8]]);
+  // Cache walkable detours around each block. Reject paths near walls or stairs.
+  const sample=new T.Vector3();
+  function clearWalk(a,b){
+    const steps=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.28);
+    for(let k=1;k<=steps;k++){
+      const t=k/steps;
+      const x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
+      if(baseHeight(x,z)<0)return false;
+      for(const y of [.46,1.17,1.67]){
+        if(range.sphereContact(sample.set(x,y,z),.43))return false;
+      }
+    }
+    return true;
+  }
+  const detours=new Map();
+  function via(route,index){
+    if(!detours.has(route))detours.set(route,[]);
+    const store=detours.get(route);
+    if(store[index]===undefined){
+      const a=route[index],b=route[(index+1)%4];
+      store[index]=null;
+      for(const scale of [.27,.18,.1]){
+        const p=[(a[0]+b[0])/2+(a[1]-b[1])*scale,(a[1]+b[1])/2+(b[0]-a[0])*scale];
+        if(clearWalk(a,p)&&clearWalk(p,b)){store[index]=p;break}
+      }
+    }
+    return store[index];
+  }
   for(let i=0;i<6;i++){
     const root=new T.Object3D(),limbs=[];
     const b={root,live:false,limbs,speed:1.65+.25*(i%4)};
@@ -57643,7 +57742,7 @@ function createPatrol(T,scene,range,camera){
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   parts.forEach(({tint},i)=>mesh.setColorAt(i,color.set(tint)));
   scene.add(mesh);
-  const hud=document.getElementById('objective'),arrow=hud.querySelector('b'),text=hud.querySelector('span');
+  const hud=document.getElementById('objective'),arrow=hud.querySelector('i'),elevation=hud.querySelector('small'),text=hud.querySelector('span');
   const beacon=new T.Group(),pad=new T.Group(),drop=new T.Vector3();
   const gold=new T.MeshBasicMaterial({color:0xffcd37}),mint=new T.MeshBasicMaterial({color:0x45ffdb});
   function add(parent,geo,mat,y){
@@ -57693,6 +57792,10 @@ function createPatrol(T,scene,range,camera){
     const pool=near.length?near:choices;
     const pick=pool[Math.floor(Math.random()*pool.length)];
     used.delete(b);
+    b.dir=Math.random()<.5?-1:1;
+    if(b.dir<0)pick.next=(pick.next+3)%4;
+    b.speed=1.6+Math.random()*1.5;
+    b.scan=0;b.via=null;
     Object.assign(b,{live:true,route:pick.route,next:pick.next,wait:0,down:0,phase:0});
     b.root.position.set(pick.x,0,pick.z);b.root.rotation.set(0,0,0);
     return true;
@@ -57715,7 +57818,7 @@ function createPatrol(T,scene,range,camera){
       assign();
       if(!carrier){
         beacon.visible=false;
-        arrow.style.transform='rotate(180deg)';
+        elevation.textContent='';arrow.style.transform='rotate(180deg)';
         text.textContent=round.chips+'/3  ·  '+localeModule.t('scanBots');
         return 0;
       }
@@ -57727,14 +57830,16 @@ function createPatrol(T,scene,range,camera){
     const angle=Math.atan2(x,-z)+camera.rotation.y;
     arrow.style.transform='rotate('+angle+'rad)';
     hud.style.color=carrier&&!loose?'#ffda64':'#62ffe1';
-    text.textContent=round.chips+'/3  ·  '+localeModule.t(loose?'collectChip':carrier?'huntBot':'evacuate')+'  '+Math.ceil(d)+' m'+(carrier?(camera.position.y>3.9?' ↓':''):(controls.feet<helipad.y-.1?' ↑':''));
+    const delta=(carrier?0:helipad.y)-controls.feet;
+    elevation.textContent=Math.abs(delta)<.65?'':(delta>0?'▲':'▼')+Math.abs(delta).toFixed(1)+'m';
+    text.textContent=round.chips+'/3  ·  '+localeModule.t(loose?'collectChip':carrier?'huntBot':'evacuate')+'  '+Math.ceil(d)+' m';
     pad.visible=!carrier;
     column.material.opacity=.16+.06*Math.sin(5*t);
     beacon.visible=!!carrier;
     beacon.position.set(goal.x,loose?.68:2.47+.09*Math.sin(5*t),goal.z);
     tip.visible=!loose;core.visible=band.visible=loose;
     core.rotation.set(t,3*t,0);
-    if(loose&&d<=1.85&&camera.position.y<2.8){
+    if(loose&&d<=1.85&&Math.abs(controls.feet)<1.1){
       loose=false;round.chips++;carrier=null;if(round.chips<3)assign();beacon.visible=false;
       round.score+=500;return 500;
     }
@@ -57772,14 +57877,27 @@ function createPatrol(T,scene,range,camera){
           root.updateMatrixWorld(true);return;
         }
       }
-      const [x,z]=b.route[b.next],dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+      const [x,z]=b.via||b.route[b.next],dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
       const v=b.wait>0?0:Math.min(d,dt*b.speed);
       b.wait-=dt;
       if(d>.001){
-        root.rotation.y=Math.atan2(dx,dz);
+        const targetYaw=Math.atan2(dx,dz)+(b.wait>0?b.scan*Math.sin(b.wait*2):0);
+        const angle=targetYaw-root.rotation.y;
+        root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*Math.min(1,dt*9);
         p.x+=dx*v/d;p.z+=dz*v/d;
       }
-      if(d<=v+.001){b.next=(b.next+1)%4;b.wait=.45+Math.random()*1.1}
+      if(d<=v+.001){
+        if(b.via)b.via=null;
+        else{
+          if(Math.random()<.27)b.dir*=-1;
+          const from=b.next;
+          b.next=(from+b.dir+4)%4;
+          if(Math.random()<.56)b.via=via(b.route,b.dir>0?from:b.next);
+        }
+        b.wait=Math.random()<.45?.6+Math.random()*1.65:0;
+        b.speed=1.5+Math.random()*1.8;
+        b.scan=(Math.random()-.5)*2.6;
+      }
       b.phase+=v*4;
       const swing=v?Math.sin(b.phase):0;
       p.y=.045*Math.abs(swing);
@@ -57961,7 +58079,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     }
     for (const p of [particle('wave',wave,.42,0xffd487,true),particle('mark',mark,5,0x211a17,true)]) {
       p.mesh.rotation.x = -Math.PI/2;
-      p.mesh.position.y = p.kind==='wave' ? .038 : .023;
+      p.mesh.position.y = (prop.position.y<-.2?-3.36:0)+(p.kind==='wave' ? .038 : .023);
       p.mesh.material.polygonOffset = true;
       p.mesh.material.polygonOffsetFactor = -1;
     }
@@ -58000,8 +58118,9 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     } else {
       v.y -= 20*dt;
       mesh.position.addScaledVector(v,dt);
-      if (mesh.position.y<=.04 && v.y<0) {
-        mesh.position.y=.04;
+      const floorY=baseHeight(mesh.position.x,mesh.position.z)+.04;
+      if (mesh.position.y<=floorY && v.y<0) {
+        mesh.position.y=floorY;
         v.y = p.bounced ? 0 : -v.y*.23;
         v.x *= .65;
         v.z *= .65;
@@ -58278,7 +58397,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     grenade = createGrenade(THREE,scene,(origin,radius)=>{
       audio.explosion();
       if(round.done || state!=='playing') return;
-      const hits=targets.blast(origin,radius).concat(patrol.blast(origin,radius));
+      const hits=origin.y<-.2?[]:targets.blast(origin,radius).concat(patrol.blast(origin,radius));
       const before=round.score;
       // Count one attempt per grenade, awarding points for every plate.
       round.shoot(hits[0],hits.length);

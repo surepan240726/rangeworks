@@ -108,7 +108,7 @@ h2 small{margin-left:4px;padding-left:12px;border-left:1px solid #626958;color:#
 .switch-hint{font-size:11px;color:#b7bdaf}
 kbd{display:inline-block;border:1px solid #51594e;border-radius:3px;min-width:18px;padding:1px 4px;text-align:center;color:#c3cabb;background:#30372f;font:500 10px var(--mono);line-height:1.25}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.weapon-card{position:relative;overflow:hidden;display:flex;align-items:center;min-width:0;height:83px;padding:9px 14px 8px 35px;color:#e1e6d8;background:linear-gradient(110deg,#2c342d,#2b322b);border:1px solid #4a5346;border-radius:5px;text-align:left;gap:8px}
+.weapon-card{touch-action:none;position:relative;overflow:hidden;display:flex;align-items:center;min-width:0;height:83px;padding:9px 14px 8px 35px;color:#e1e6d8;background:linear-gradient(110deg,#2c342d,#2b322b);border:1px solid #4a5346;border-radius:5px;text-align:left;gap:8px}
 .weapon-card:hover{border-color:#8d9780;background:#343c32}
 .weapon-card.selected{border-color:#d8ac59;background:linear-gradient(110deg,#414030,#36382a);box-shadow:inset 3px 0 #e7b65d}
 .slot{position:absolute;left:11px;top:11px;width:19px;height:18px;display:grid;place-items:center;border:1px solid #66705e;border-radius:2px;color:#b9c1ae;font:600 11px var(--mono)}
@@ -55019,7 +55019,7 @@ const collisionModule = (() => {
     }
   }
 
-  function penetration(shape, x, z) {
+  function penetration(shape, x, z, radius=RADIUS) {
     let side = -Infinity, face;
     let nearest = shape.hull[0];
     let distance2 = (x-nearest.x)**2 + (z-nearest.z)**2;
@@ -55027,7 +55027,7 @@ const collisionModule = (() => {
       const {a, ux, uz, nx, nz, length} = edge;
       const px = x - a.x, pz = z - a.z;
       const distance = px*nx + pz*nz;
-      if (distance >= RADIUS) return null;
+      if (distance >= radius) return null;
       if (distance > side) { side = distance; face = edge; }
       const u = Math.max(0, Math.min(length, px*ux + pz*uz));
       const qx = a.x + ux*u, qz = a.z + uz*u;
@@ -55035,11 +55035,11 @@ const collisionModule = (() => {
       if (d2 < distance2) { distance2 = d2; nearest = {x: qx, z: qz}; }
     }
     if ((shape.hull.length >= 3 && side <= 0) || (face && distance2 < EPS*EPS)) {
-      return {depth: RADIUS - side, nx: face.nx, nz: face.nz};
+      return {depth: radius - side, nx: face.nx, nz: face.nz};
     }
     const dist = Math.sqrt(distance2);
-    if (dist >= RADIUS - EPS) return null;
-    return {depth: RADIUS - dist, nx: dist > EPS ? (x - nearest.x)/dist : 1, nz: dist > EPS ? (z - nearest.z)/dist : 0};
+    if (dist >= radius - EPS) return null;
+    return {depth: radius - dist, nx: dist > EPS ? (x - nearest.x)/dist : 1, nz: dist > EPS ? (z - nearest.z)/dist : 0};
   }
 
   function createRangeCollision() {
@@ -55127,7 +55127,30 @@ const collisionModule = (() => {
       position.y=1.75+Math.max(floor,Math.min(next,ceiling));
     }
 
-    return {add, move};
+    // Sphere against each solid prism, including rounded contacts along its rims.
+    function sphereContact(p,r){
+      let hit=p.y<r?{depth:r-p.y,nx:0,ny:1,nz:0}:null;
+      for(const shape of nearby(p.x,p.z,0,0)){
+        const dy=p.y-Math.max(shape.lowY,Math.min(shape.highY,p.y));
+        if(Math.abs(dy)>=r)continue;
+        const side=penetration(shape,p.x,p.z,r);
+        if(!side)continue;
+        const dxz=Math.max(0,r-side.depth);
+        const dist=Math.hypot(dxz,dy);
+        if(dist>=r)continue;
+        let contact;
+        if(dist>EPS){
+          contact={depth:r-dist,nx:side.nx*dxz/dist,ny:dy/dist,nz:side.nz*dxz/dist};
+        }else{
+          const up=shape.highY-p.y+r,down=p.y-shape.lowY+r;
+          contact=side.depth<Math.min(up,down)?{...side,ny:0}:
+            {depth:Math.min(up,down),nx:0,ny:up<down?1:-1,nz:0};
+        }
+        if(!hit||contact.depth>hit.depth)hit=contact;
+      }
+      return hit;
+    }
+    return {add, move, sphereContact};
   }
 
   return { createRangeCollision };
@@ -55651,6 +55674,7 @@ const sceneModule = (() => {
     return {
       updateBoard,
       movePlayer: collision.move,
+      sphereContact: collision.sphereContact,
       update(dt){
         elapsed+=dt;
         sock.rotation.y=.18+Math.sin(elapsed*.79)*.09;
@@ -57173,7 +57197,7 @@ const uiModule = (() => {
 })();
 
 // Self-contained arcade effect. All distances and times are game units.
-function createGrenade(T, scene, onBurst) {
+function createGrenade(T, scene, onBurst, sphereContact) {
   const ico = new T.IcosahedronGeometry(1, 0);
   const box = new T.BoxGeometry();
   const chip = new T.TetrahedronGeometry(1, 0);
@@ -57211,15 +57235,39 @@ function createGrenade(T, scene, onBurst) {
   detail(new T.TorusGeometry(.048,.008,5,12),0xc5c8bc,-.09,.21,.03);
 
   const throwButton = document.getElementById('touch-grenade');
+  const radius=.18, normal=new T.Vector3(), spawnStep=new T.Vector3();
+  function resolveContacts(){
+    let collided=false;
+    for(let i=0;i<5;i++){
+      const hit=sphereContact(prop.position,radius);
+      if(!hit)break;
+      collided=true;
+      normal.set(hit.nx,hit.ny,hit.nz);
+      prop.position.addScaledVector(normal,hit.depth+1e-6);
+      const incoming=velocity.dot(normal);
+      if(incoming<0){
+        velocity.multiplyScalar(.65).addScaledVector(normal,-incoming*(.65+.42));
+        spin*=.65;
+      }
+    }
+    return collided;
+  }
   function toss(camera) {
     if (fuse > 0) return;
     camera.getWorldDirection(direction);
-    prop.position.copy(camera.position).addScaledVector(direction,.85);
-    prop.position.y -= .16;
+    prop.position.copy(camera.position);
     velocity.copy(direction).multiplyScalar(13);
     velocity.y += 5.1;
     prop.rotation.set(0,0,.35);
     spin = 8;
+    // Check the hand-to-release path too, so a close wall blocks the throw.
+    spawnStep.copy(direction).multiplyScalar(.85);
+    spawnStep.y-=.16;
+    spawnStep.divideScalar(16);
+    for(let i=0;i<16;i++){
+      prop.position.add(spawnStep);
+      if(resolveContacts())break;
+    }
     fuse = 1.45;
     throwButton.disabled = true;
     scene.add(prop);
@@ -57354,19 +57402,13 @@ function createGrenade(T, scene, onBurst) {
   function update(dt) {
     if (!fuse && !particles.length) return;
     while (fuse>0 && dt>0) {
-      const step=Math.min(dt,fuse,1/90);
+      const step=Math.min(dt,fuse,1/90,radius*.4/Math.max(1,velocity.length()));
       prop.position.addScaledVector(velocity,step);
       prop.position.y-=9*step*step;
       velocity.y-=18*step;
       prop.rotation.x+=spin*step;
       prop.rotation.z+=spin*.63*step;
-      if (prop.position.y<=.18 && velocity.y<0) {
-        prop.position.y=.18;
-        velocity.y*=-.42;
-        velocity.x*=.65;
-        velocity.z*=.65;
-        spin*=.65;
-      }
+      resolveContacts();
       fuse-=step;
       dt-=step;
       if (particles.length) advance(step);
@@ -57424,7 +57466,14 @@ function createGrenade(T, scene, onBurst) {
   document.querySelectorAll('[data-weapon]').forEach(button => {
     const index = Number(button.dataset.weapon);
     drawWeaponCard(button.querySelector('canvas'), index);
-    button.addEventListener('click', () => equip(index));
+    button.addEventListener('pointerdown', event=>{
+      if(event.pointerType==='mouse'||event.button!==0)return;
+      event.preventDefault();
+      equip(index);
+    });
+    button.addEventListener('click', event=>{
+      if(!event.detail || !event.pointerType || event.pointerType==='mouse') equip(index);
+    });
   });
 
   function refresh() {
@@ -57594,7 +57643,7 @@ function createGrenade(T, scene, onBurst) {
     camera = new THREE.PerspectiveCamera(59,1,.035,430);
     scene.add(camera);
     range = createRange(THREE,scene);
-    grenade = createGrenade(THREE,scene,audio.explosion);
+    grenade = createGrenade(THREE,scene,audio.explosion,range.sphereContact);
     targets = createTargets(THREE,scene);
     weapons = createWeapons(THREE,camera,scene);
     controls = createControls(THREE,camera,canvas,{

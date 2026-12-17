@@ -75,10 +75,6 @@ h1{font-size:clamp(28px,3.1vw,49px);letter-spacing:.06em;line-height:1.2;margin:
 #hitmarker{opacity:0;color:white}
 #hitmarker.bull{color:#ff905d}
 #hit-feedback{position:absolute;left:50%;top:calc(50% + 24px);transform:translateX(-50%);font:700 16px var(--mono);color:white;text-shadow:0 1px 3px #242e21;pointer-events:none}
-#scope{position:absolute;inset:0;pointer-events:none;display:none;overflow:hidden;background:radial-gradient(circle closest-side at center,transparent 90%,#111914 98%);z-index:1}
-#scope i,#scope b{position:absolute;left:50%;top:50%;width:80%;height:1px;background:#1a211b;transform:translate(-50%,-50%)}
-#scope b{width:1px;height:88%}
-.scoped #scope{display:block}
 .mode-hud,.compass,.score-hud,.ammo-hud,.action-area,#hitmarker,#hit-feedback,#touch-controls,.reload-msg{z-index:2}
 .action-area{position:absolute;left:clamp(15px,2.4vw,42px);bottom:22px}
 .start,.primary,.pause-btn{display:flex;justify-content:center;align-items:center;gap:10px;border-radius:4px;font-weight:750;font-size:14px;letter-spacing:.045em;padding:11px 18px}
@@ -291,7 +287,7 @@ body{grid-template-rows:76px minmax(190px,1fr) auto 29px;grid-template-columns:m
   <main class="viewport" id="viewport" aria-label="3D 靶场">
     <canvas id="world" tabindex="0" aria-label="3D 射击区，点击进入训练"></canvas>
     <div class="screen-shade"></div>
-    <div id="scope" aria-hidden="true"><i></i><b></b></div>
+
     <section class="mode-hud">
       <div class="eyebrow"><span class="status-dot"></span><span id="session-label">RANGE STANDBY</span></div>
       <h1 id="mode-title">自由训练</h1>
@@ -56270,33 +56266,73 @@ const sceneModule = (() => {
       root.add(ship,reflection);return {ship,reflection,outfit};
     }
     const fleet=[vessel(166,-13,false),vessel(144,-12,true)];
+    const mirrorScene=new THREE.Scene(),mirror=new THREE.WebGLRenderTarget(512,320);
+    for(const {reflection} of fleet)mirrorScene.add(reflection);
+    const projection=new THREE.Matrix4();
+    function reflectSea(renderer,camera){
+      if(camera.position.x<74)return;
+      camera.updateMatrixWorld();
+      projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      const alpha=renderer.getClearAlpha();
+      renderer.setRenderTarget(mirror);renderer.setClearAlpha(0);
+      renderer.render(mirrorScene,camera);
+      renderer.setClearAlpha(alpha);renderer.setRenderTarget(null);
+    }
     const seaShader=new THREE.ShaderMaterial({
-      uniforms:{clock:{value:0},detail:{value:0}},
-      transparent:true,depthWrite:false,
+      uniforms:{clock:{value:0},detail:{value:0},mirror:{value:mirror.texture},projection:{value:projection}},
       vertexShader:`
         uniform float clock;
         varying vec3 p;
         void main(){
           p=(modelMatrix*vec4(position,1.)).xyz;
-          p.y+=.09*sin(p.x*.73+clock)+.06*sin(p.z*1.5+p.x*.33-clock*1.3);
+          p.y+=.073*sin(p.x*.73+clock)+.044*sin(p.z*1.1+p.x*.33-clock*1.3);
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
       fragmentShader:`
         varying vec3 p;
         uniform float clock,detail;
+        uniform sampler2D mirror;
+        uniform mat4 projection;
+        float hash(vec2 q){
+          vec3 a=fract(q.xyx*vec3(.1031,.103,.0973));
+          a+=dot(a,a.yzx+33.33);
+          return fract((a.x+a.y)*a.z);
+        }
+        float noise(vec2 p){
+          vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+          return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+        }
+        float waves(vec2 q){
+          vec2 drift=clock*vec2(.39,-.17);
+          mat2 rot=mat2(.8,.6,-.6,.8);
+          return noise(q*vec2(.77,1.3)+drift)+.42*noise(rot*q*2.8-drift)
+            +.16*noise(q*vec2(4.,8.)+drift*2.)+.065*noise(rot*q*16.-drift*3.);
+        }
         void main(){
-          vec3 n=normalize(cross(dFdx(p),dFdy(p)));
-          vec3 eye=normalize(cameraPosition-p);
-          float w=sin(p.z*5.+clock*2.+sin(p.x*7.))+sin(p.x*17.-clock+sin(p.z*3.-clock));
-          n.xz+=detail*vec2(w,sin(p.z*18.+clock+w))*.045;
-          n=normalize(n);
-          float f=pow(1.-max(0.,dot(n,eye)),3.);
-          vec3 tint=mix(vec3(.014,.16,.22),vec3(.28,.59,.67),f);
-          tint+=.21*n.z+.12*n.x;
-          tint+=vec3(1.,.91,.6)*pow(max(0.,dot(reflect(-eye,n),normalize(vec3(.75,.39,-.21)))),105.)*1.7;
-          tint+=.38*(1.-smoothstep(0.,.48,abs(p.x-133.+w*.085)));
-          tint=mix(tint,vec3(.65,.81,.92),smoothstep(56.,165.,distance(p,cameraPosition)));
-          gl_FragColor=vec4(tint,1.-detail*(.24+.19*f+.08*w));
+          vec2 q=p.xz;
+          float t=clock,h=waves(q),dist=distance(p,cameraPosition);
+          vec2 slope=vec2(waves(q+vec2(.042,0)),waves(q+vec2(0,.042)))-h;
+          slope*=1.45/(1.+.03*dist);
+          slope+=vec2(.055*cos(q.x*.73+t),.048*cos(q.y*1.1+q.x*.33-t*1.3));
+          vec3 n=normalize(vec3(-slope.x,1.,-slope.y)),eye=normalize(cameraPosition-p);
+          float f=.065+.88*pow(1.-clamp(dot(n,eye),0.,1.),4.);
+          vec3 ray=reflect(-eye,n);
+          vec3 sky=mix(vec3(.68,.77,.81),vec3(.13,.34,.58),smoothstep(-.05,.62,ray.y));
+          vec4 clip=projection*vec4(p,1.);
+          vec2 uv=.5+.5*clip.xy/max(.01,clip.w)+slope*vec2(.14,.31);
+          vec4 hull=texture2D(mirror,clamp(uv,.001,.999));
+          if(clip.w>0.&&cameraPosition.x>=74.)sky=mix(sky,hull.rgb*.84,hull.a);
+          float edge=min(q.x-133.,length((q-vec2(144.,-12.))*vec2(1.,.39))-2.);
+          edge=min(edge,max(abs(q.x-139.)-6.,abs(abs(q.y+13.)-12.)-2.));
+          float white=noise(q*6.+t*.43)*.55+noise(q*17.-t*.72)*.45;
+          float foam=(1.-smoothstep(.0,.74,abs(edge)+.55*(h-.8)))*smoothstep(.38,.75,white);
+          vec3 deep=mix(vec3(.006,.047,.067),vec3(.021,.21,.19),smoothstep(.3,1.28,h)*.66);
+          vec3 tint=mix(deep,sky,f)*(.65+.35*smoothstep(.0,2.,edge));
+          float sun=max(0.,dot(ray,normalize(mix(vec3(-28.,48.,32.),vec3(-34.,23.,-34.),detail))));
+          tint+=vec3(1.,.83,.59)*(3.*pow(sun,420.)+.32*pow(sun,34.));
+          tint=mix(tint,vec3(.75,.87,.84),foam*.81);
+          tint=mix(tint,vec3(.65,.76,.83),smoothstep(38.,150.,dist));
+          gl_FragColor=vec4(tint,1.);
           #include <colorspace_fragment>
         }`
     });
@@ -56304,7 +56340,7 @@ const sceneModule = (() => {
     ocean.rotation.x=-halfPi;ocean.position.set(209,seaLevel,-13);root.add(ocean);
     function portQuality(high){
       seaShader.uniforms.detail.value=high?1:0;
-      for(const {reflection,outfit} of fleet){reflection.visible=high;outfit(high)}
+      for(const {reflection,outfit} of fleet){reflection.visible=true;outfit(high)}
     }
     function portUpdate(dt){
       const t=seaShader.uniforms.clock.value+=dt;
@@ -56462,7 +56498,7 @@ const sceneModule = (() => {
   }
     let elapsed=0;
     return {
-      updateBoard,portQuality,selectWorld,
+      updateBoard,reflectSea,portQuality,selectWorld,
       movePlayer: collision.move,
       lightRig:{sky,sunlight,hemi},
       solids:collision.shapes,blocked:collision.blocked,
@@ -56708,11 +56744,6 @@ const weaponsModule = (() => {
         tick.rotation.z=angle;tick.position.set(-Math.sin(angle)*r*.894,Math.cos(angle)*r*.894,part.depth+.002);
         group.add(tick);
       }
-    }
-    if (part.type==='reflex') {
-      const dot=new T.Mesh(new T.CircleGeometry(.0019,10),new T.MeshBasicMaterial({color:0xff6b38,toneMapped:false}));
-      dot.position.z=part.depth+.0005;
-      group.add(dot);
     }
     group.position.set(0,part.y,-part.s-part.depth*.5);
     return group;
@@ -56983,7 +57014,7 @@ const weaponsModule = (() => {
       const boltMotion=boltTime>0?Math.sin(Math.PI*boltTime/.72)**2:0;
       boltHandle.rotation.z=-.72*boltMotion;boltHandle.position.z=.109+.081*boltMotion;
       adsAmount+=((ads && !reloading && active && !boltTime?1:0)-adsAmount)*blend;
-      models[current].visible=current!==2 || adsAmount<.70;
+      models[current].visible=true;
       slidePose+=((sliding?1:0)-slidePose)*blend;
       runPose+=((sprinting?1:0)-runPose)*blend;
       const motion=moving?(crouching?.38:sprinting?1:.7):0;
@@ -57009,7 +57040,7 @@ const weaponsModule = (() => {
       holder.position.set(
         (.277*aspect+Math.sin(walk)*(.0018+.016*motion))*hip+.05*reloadDip,
         (-.264+Math.cos(walk*2)*.009*motion-.018*motion)*hip+(-d.sightY+Math.sin(time*1.65)*.00055)*adsAmount-.053*reloadDip-.32*switching+.016*kick+.018*seat+.002*Math.sin(time*2)*hip,
-        near+.047*adsAmount+.058*kick+.032*reloadDip
+        near+([.047,.313,.25][current]-[0,.148,.093][current]*Math.max(0,.99/camera.aspect-1))*adsAmount+.058*kick+.032*reloadDip
       );
       holder.rotation.set(.104*hip+[.132,.082,.107][current]*kick+.18*reloadDip-.46*switching,
         .204*hip-.18*reloadDip+.19*switching,
@@ -57024,8 +57055,69 @@ const weaponsModule = (() => {
         if(c.life<=0)c.mesh.visible=false;
       }
     }
+    // A separate square camera samples the optical axis. The main view never zooms.
+    const eye=new T.PerspectiveCamera(12,1,.035,430),size=new T.Vector2();
+    const target=new T.WebGLRenderTarget(1,1);
+    const uniforms={image:{value:target.texture},power:{value:0},span:{value:0}};
+    const glass=new T.Mesh(new T.CircleGeometry(1,64),new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,
+      vertexShader:`varying vec2 local;varying vec4 clip;
+        void main(){local=position.xy;clip=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clip;}`,
+      fragmentShader:`varying vec2 local;varying vec4 clip;
+        uniform mat4 projectionMatrix; uniform sampler2D image;uniform float power,span;
+        float line(float x,float w,float aa){return 1.-smoothstep(w,w+aa,abs(x));}
+        void main(){
+          float r=length(local);
+          vec2 q=clip.xy/clip.w*vec2(projectionMatrix[1][1]/projectionMatrix[0][0],1.)/span;
+          float aa=max(fwidth(q.x),.001);
+          vec3 c=texture2D(image,.5+.5*q*(1.+.014*r*r)).rgb;
+          c*=vec3(.94,1.,1.025)*(1.-.8*smoothstep(.77,1.,r));
+          c+=vec3(.026,.068,.075)*smoothstep(.58,.99,r)*max(0.,local.y-local.x);
+          float d=length(q);
+          if(power>3.){
+            vec2 a=abs(q);
+            float ticks=line(mod(a.x+.05,.1)-.05,.002,aa)*line(a.y,.028,aa);
+            ticks=max(ticks,line(mod(a.y+.05,.1)-.05,.002,aa)*line(a.x,.028,aa));
+            float crosshair=line(min(a.x,a.y),.0016+.012*smoothstep(.54,.58,d),aa);
+            c=mix(c,vec3(.004),max(ticks,crosshair)*smoothstep(.015,.03,d));
+          }
+          float radius=power>3.?.006:.014;
+          c+=vec3(.64,.026,.004)*exp(-d*48.);
+          c=mix(c,vec3(1.,.055,.006),1.-smoothstep(radius,radius+aa,d));
+          gl_FragColor=vec4(c,1.);
+          #include <colorspace_fragment>
+        }`
+    }));
+    glass.renderOrder=15;glass.visible=false;holder.add(glass);
+    function renderOptic(renderer){
+      glass.visible=false;
+      camera.userData.aimScale=1;
+      if(!current||adsAmount<.88||switching>.05)return;
+      const sniper=current===2,mag=sniper?5:2;
+      const radius=sniper?.029:.037;
+      glass.position.set(0,designs[current].sightY,sniper?.237:.089);
+      glass.scale.setScalar(radius);
+      const span=radius/(-holder.position.z-glass.position.z)*camera.projectionMatrix.elements[5];
+      uniforms.span.value=span;uniforms.power.value=mag;
+      camera.userData.aimScale=1/mag;
+      renderer.getDrawingBufferSize(size);
+      const resolution=Math.min(graphicsHigh?896:640,Math.max(256,Math.ceil(size.y*.66/64)*64));
+      target.setSize(resolution,resolution);
+      eye.position.copy(camera.position);eye.quaternion.copy(camera.quaternion);
+      eye.fov=2*Math.atan(span/(mag*camera.projectionMatrix.elements[5]))*180/Math.PI;
+      eye.updateProjectionMatrix();
+      const old=renderer.shadowMap.autoUpdate;
+      holder.visible=false;
+      try{
+        renderer.shadowMap.autoUpdate=false;
+        renderer.setRenderTarget(target);renderer.render(scene,eye);
+      }finally{
+        renderer.setRenderTarget(null);renderer.shadowMap.autoUpdate=old;
+        holder.visible=true;glass.visible=true;
+      }
+    }
     equip(1);update(0);
-    return {equip,update,fire,reload(){reloadTime=weaponData[current].reloadTime;},get adsAmount(){return adsAmount;}};
+    return {renderOptic,equip,update,fire,reload(){reloadTime=weaponData[current].reloadTime;},get adsAmount(){return adsAmount;}};
   }
 
   function drawWeaponCard(canvas,index) {
@@ -57651,8 +57743,8 @@ const controlsModule = (() => {
     }
 
     function rotate(dx, dy, scale) {
-      // Zoom slows the reticle proportionally as the camera's field of view narrows.
-      const radians = scale * sensitivity * clamp(camera.fov / 66, 0.2, 1.2);
+      // Scale look input to optical magnification.
+      const radians = scale * sensitivity * (59/66)*(camera.userData.aimScale||1);
       camera.rotation.y -= dx * radians;
       camera.rotation.x = clamp(camera.rotation.x - dy * radians, -1.35, 1.35);
     }
@@ -59562,16 +59654,15 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       range.update(dt);
       weapons.update(dt,{ads,moving:state==='playing'&&controls.moving,sprinting:controls.sprinting,sliding:controls.sliding,crouching:controls.crouching,reloading:reloadRemaining>0,remaining:reloadRemaining,active:state==='playing'});
       const zoom = weapons.adsAmount;
-      const fov = 59+(weaponData[equipment].fov-59)*zoom;
-      if (Math.abs(camera.fov-fov)>.012) { camera.fov=fov; camera.updateProjectionMatrix(); }
       viewport.classList.toggle('aiming',zoom>.6);
-      viewport.classList.toggle('scoped',equipment===2 && zoom>=.7);
       updateCompass(camera.rotation.y);
       drawMap(now);
       steadyPosition.copy(camera.position);
       if (state==='playing' && grenade.shake>.001) {
         camera.position.addScaledVector(centerShake.randomDirection(),grenade.shake);
       }
+      range.reflectSea(renderer,camera);
+      weapons.renderOptic(renderer);
       detail.render(now);
       camera.position.copy(steadyPosition);
       requestAnimationFrame(frame);

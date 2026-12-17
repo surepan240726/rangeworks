@@ -56723,19 +56723,21 @@ const controlsModule = (() => {
       firePointer = null;
       fire(false);
     });
-    adsButton?.addEventListener('click', () => { if (enabled) aim(!aiming); });
-    const throwButton = document.getElementById('touch-grenade');
-    // Secondary fingers may never generate a click while the stick is held.
-    throwButton.addEventListener('pointerdown', event => {
-      if (!enabled || throwButton.disabled || event.button !== 0) return;
-      capturePointer(event);
-      callbacks.onGrenade();
-    });
-    throwButton.addEventListener('click', event => {
-      // Preserve keyboard and accessibility activation without repeating a tap.
-      if (enabled && event.detail === 0 && !throwButton.disabled) callbacks.onGrenade();
-    });
-    reloadButton?.addEventListener('click', () => { if (enabled) callbacks.onReload(); });
+    // A second finger may not generate a click while the joystick is held.
+    function bindTouchAction(button, action) {
+      button.addEventListener('pointerdown', event => {
+        if (!enabled || button.disabled || event.button !== 0) return;
+        capturePointer(event);
+        action();
+      });
+      button.addEventListener('click', event => {
+        // Keep keyboard and accessibility activation without repeating a tap.
+        if (enabled && !button.disabled && event.detail === 0) action();
+      });
+    }
+    bindTouchAction(adsButton, () => aim(!aiming));
+    bindTouchAction(reloadButton, callbacks.onReload);
+    bindTouchAction(document.getElementById('touch-grenade'), callbacks.onGrenade);
 
     function update(dt, speed = 4) {
       if (!enabled) return;

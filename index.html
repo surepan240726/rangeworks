@@ -250,6 +250,17 @@ body{grid-template-rows:76px minmax(190px,1fr) auto 29px;grid-template-columns:m
 #objective:not([hidden]){display:flex;align-items:center;gap:7px;background:#102222ed;border-left:3px solid currentColor;border-radius:3px;margin-top:6px;padding:5px 9px;font:700 13px/1.2 var(--sans);width:max-content;white-space:pre;text-shadow:none}
 #objective b{font:900 20px/1 monospace}
 @media(max-height:500px){.mode-hud:has(#objective:not([hidden])) h1{display:none}}
+#mini-map{pointer-events:auto;display:block;touch-action:manipulation;margin-top:7px;width:clamp(164px,16vw,232px);padding:0;border:1px solid #aec9bd8c;border-radius:6px;overflow:hidden;box-shadow:0 2px 8px #101c203d;background:#13211d}
+#mini-map canvas{display:block;width:100%;height:auto}
+#mini-map.expanded{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,128vh,760px);margin:0;box-shadow:0 0 0 150vmax #0514158c;z-index:9}
+.mode-hud:has(#mini-map.expanded){z-index:8}
+@media(max-height:600px) and (orientation:landscape){
+ #mini-map:not(.expanded){width:135px;margin-top:3px}
+ .mode-hud .eyebrow,.mode-hud h1{display:none}
+}
+@media(max-height:430px) and (orientation:landscape){
+ #mini-map:not(.expanded){position:absolute;top:0;left:calc(100% + 9px);width:108px}
+}
 </style>
 </head>
 <body data-state="ready">
@@ -278,6 +289,7 @@ body{grid-template-rows:76px minmax(190px,1fr) auto 29px;grid-template-columns:m
       <h1 id="mode-title">自由训练</h1>
       <button class="mode-cycle" data-open="modes"><span id="mode-en">FREE TRAINING</span><span data-icon="chevron"></span></button>
       <div id="objective" hidden><b>↑</b><span></span></div>
+      <button type="button" id="mini-map" aria-expanded="false" aria-label="小地图" title="M"><canvas></canvas></button>
     </section>
     <div class="compass" aria-label="朝向"><div class="compass-lane" id="compass-lane"></div><i></i></div>
     <section class="score-hud" aria-label="回合统计">
@@ -55200,7 +55212,7 @@ const collisionModule = (() => {
       }
       return false;
     }
-    return {add, move, sphereContact, blocked};
+    return {add, move, sphereContact, blocked, shapes};
   }
 
   return { createRangeCollision };
@@ -55729,7 +55741,12 @@ const sceneModule = (() => {
     for(let i=0;i<45;i++)pine(between(47,130),between(28,40),between(6,14),true);
     // Sector C: loading cranes, open freight lanes and a container maze.
     for(const z of [-40,-16,8]){
-      box(92.8,4.12,z,.72,.94,6.3,'#354350');
+      box(92.8,5.8,z,.72,4.3,6.3,'#df7029');
+      picture(lettering('C','#fff9dd','#bd501f'),92.41,6.2,z,6,3,0,-halfPi);
+      picture(lettering('B   /   DEPOT','#fff9dd','#325569'),93.19,5.9,z,6,1.7,0,halfPi);
+      for(let j=0;j<3;j++)for(const side of [-1,1]){
+        part('box',86+j*1.65,.012,z+side*.44,1.38,.012,.23,'#ffbd54',0,side*.72,0,false,false);
+      }
       picture(lettering('C  /  TRANSFER','#ffcf78'),92.41,4.12,z,5.7,.9,0,-halfPi);
       for(const sign of [-1,1]){
         box(92.8,1.85,z+sign*3,.85,3.7,.34,'#e39e38');
@@ -55767,6 +55784,12 @@ const sceneModule = (() => {
     for(const x of [54,73]){
       paintedStripe(x,.001,-13,5,.01,70,'#85857b');
       for(let z=-46;z<23;z+=4)paintedStripe(x,.012,z,.12,.01,1.8,'#f5d492');
+    }
+    // Face approaching runners on the west end of the stacked freight bay.
+    box(78.74,2.04,-15,.1,1.15,2.76,'#64391c');
+    picture(lettering('←  C','#fff5d7','#ba501d'),78.67,2.04,-15,2.72,1.1,0,-halfPi);
+    for(const x of [78,81,84,87]){
+      for(const side of [-1,1])part('box',x,.02,-19+side*.34,1.05,.014,.19,'#ffbd54',0,side*.7,0,false,false);
     }
     // Two freight bridges, a crosswalk and a raised observation deck.
     const steel='#394d59', tread='#71848a', warning='#efab39';
@@ -55911,7 +55934,7 @@ const sceneModule = (() => {
     return {
       updateBoard,
       movePlayer: collision.move,
-      blocked:collision.blocked,
+      solids:collision.shapes,blocked:collision.blocked,
       focus(x){
         sunlight.position.x=x-28;sunlight.target.position.x=x;
       },
@@ -55936,7 +55959,7 @@ const localeModule = (() => {
       title:'RangeWorks · 低模战术靶场', description:'RangeWorks 是一座程序化建模的 3D 靶场，支持键鼠和触屏游玩。',
       language:'语言', range:'靶场', modes:'训练模式', help:'操作指南', settings:'设置', mute:'静音', unmute:'开启声音', fullscreen:'全屏', exitFullscreen:'退出全屏', fullscreenUnsupported:'当前浏览器不支持全屏',
       viewport:'3D 靶场', canvas:'3D 射击区，点击进入训练', direction:'朝向', stats:'回合统计', score:'得分', accuracy:'命中率', timeLeft:'剩余时间', ammoLeft:'剩余弹数', reactionTargets:'反应靶', combo:'连击倍率',
-      moveStick:'移动摇杆', reload:'换弹', crouch:'下蹲', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
+      moveStick:'移动摇杆', reload:'换弹', mapName:'小地图', crouch:'下蹲', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
       weapon0:'战术手枪', weapon1:'突击步枪', weapon2:'狙击步枪', move:'移动', shoot:'射击', leftClick:'左键射击', rightClick:'右键瞄准', alpine:'高山靶场', close:'关闭',
       modeFree:'自由训练', modePatrol:'夺芯撤离', patrolDesc:'100 秒内击倒金标人机，靠近拾取 3 枚芯片，再到绿色撤离坪。', huntBot:'击倒金标', scanBots:'转身搜寻目标', collectChip:'拾取芯片', evacuate:'前往撤离坪', extracted:'撤离成功', failed:'撤离失败', chipCount:'回收芯片', modeTimed:'限时挑战', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
       chooseMode:'选择训练模式', rangeSettings:'靶场设置', volume:'音效音量', sensitivity:'视角灵敏度', pixel:'低像素模式', pixelDesc:'降低渲染分辨率，呈现像素边缘。', done:'完成',
@@ -55946,11 +55969,11 @@ const localeModule = (() => {
     },
     en: {
       navigation:'Main navigation', boardTime:'Time', desktopControls:'Keyboard and mouse', touchControls:'Touch controls',
-      title:'RangeWorks · Low-poly tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', crouch:'Crouch', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Chip run', patrolDesc:'100s to down marked bots, collect 3 chips and reach the green pad.', huntBot:'Down bot', scanBots:'Turn to scan', collectChip:'Grab chip', evacuate:'Extract', extracted:'Extracted', failed:'Extraction failed', chipCount:'Chips', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', pixel:'Low-resolution mode', pixelDesc:'Reduce render resolution for pixelated edges.', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Hold right mouse button', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
+      title:'RangeWorks · Low-poly tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', crouch:'Crouch', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Chip run', patrolDesc:'100s to down marked bots, collect 3 chips and reach the green pad.', huntBot:'Down bot', scanBots:'Turn to scan', collectChip:'Grab chip', evacuate:'Extract', extracted:'Extracted', failed:'Extraction failed', chipCount:'Chips', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', pixel:'Low-resolution mode', pixelDesc:'Reduce render resolution for pixelated edges.', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Hold right mouse button', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
     },
     ru: {
       navigation:'Главное меню', boardTime:'Время', desktopControls:'Клавиатура и мышь', touchControls:'Сенсорное управление',
-      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', crouch:'Присесть', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', patrolDesc:'За 100 с сбейте отмеченных роботов, соберите 3 чипа и дойдите до зелёной зоны.', huntBot:'Сбейте бота', scanBots:'Осмотритесь', collectChip:'Взять чип', evacuate:'К выходу', extracted:'Успех', failed:'Неудача', chipCount:'Чипы', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', pixel:'Низкое разрешение', pixelDesc:'Снижает разрешение рендера для пиксельных краёв.', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Удерживайте правую кнопку', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
+      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', crouch:'Присесть', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', patrolDesc:'За 100 с сбейте отмеченных роботов, соберите 3 чипа и дойдите до зелёной зоны.', huntBot:'Сбейте бота', scanBots:'Осмотритесь', collectChip:'Взять чип', evacuate:'К выходу', extracted:'Успех', failed:'Неудача', chipCount:'Чипы', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', pixel:'Низкое разрешение', pixelDesc:'Снижает разрешение рендера для пиксельных краёв.', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Удерживайте правую кнопку', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
     }
   };
   let current = 'en';
@@ -55964,7 +55987,7 @@ const localeModule = (() => {
     document.querySelectorAll('[data-i18n]').forEach(node=>node.textContent=t(node.dataset.i18n));
     [['#reload-msg','reloading']].forEach(x=>text(...x));
     document.querySelectorAll('.weapon-copy b').forEach(node=>node.textContent=t('weapon'+node.closest('[data-weapon]').dataset.weapon));
-    const labels=[['nav','navigation'],['[data-open=settings]','settings'],['#viewport','viewport'],['#world','canvas'],['.compass','direction'],['.score-hud','stats'],['#joystick','moveStick'],['#touch-crouch','crouch'],['#touch-jump','jump'],['#touch-grenade','grenade'],['#touch-reload','reload'],['#touch-ads','aim'],['#touch-fire','fire'],['#pause','pause'],['.arsenal','arsenal'],['#close-modal','close'],['#language','language']];
+    const labels=[['nav','navigation'],['[data-open=settings]','settings'],['#viewport','viewport'],['#world','canvas'],['.compass','direction'],['.score-hud','stats'],['#joystick','moveStick'],['#mini-map','mapName'],['#touch-crouch','crouch'],['#touch-jump','jump'],['#touch-grenade','grenade'],['#touch-reload','reload'],['#touch-ads','aim'],['#touch-fire','fire'],['#pause','pause'],['.arsenal','arsenal'],['#close-modal','close'],['#language','language']];
     labels.forEach(([s,k])=>attr(s,'aria-label',k));
     attr('[data-open=settings]','title','settings');
     const select=document.getElementById('language'); if(select) select.value=current;
@@ -57314,7 +57337,7 @@ const uiModule = (() => {
       [tr('move'), tr('touchMove')], [tr('jump'),'↑'], [tr('crouch'),'↓'], [tr('turnView'), tr('touchLook')], [tr('shoot'), tr('fireButton')],
       [tr('aim'), tr('touchAim')], [tr('reload'), tr('touchReload')], [tr('grenade'), tr('touchGrenade')], [tr('switchWeapon'), tr('touchWeapons')],
     ] : [
-      [tr('move'), '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], [tr('jump'),'<kbd>Space</kbd>'], [tr('crouch'),'<kbd>C</kbd>'], [tr('turnView'), tr('mouseMove')],
+      [tr('move'), '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], [tr('jump'),'<kbd>Space</kbd>'], [tr('crouch'),'<kbd>C</kbd>'], [tr('mapName'),'<kbd>M</kbd>'], [tr('turnView'), tr('mouseMove')],
       [tr('shoot'), tr('mouseFire')], [tr('aim'), tr('mouseAim')], [tr('reload'), '<kbd>R</kbd>'],
       [tr('switchWeapon'), '<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>'], [tr('pauseTraining'), '<kbd>ESC</kbd>'],
     ];
@@ -57501,6 +57524,76 @@ const uiModule = (() => {
 
 // Self-contained arcade effect. All distances and times are game units.
 // Unarmed training robots. All articulated parts share one instanced draw.
+function createMiniMap(solids,camera,patrol){
+  const button=document.getElementById('mini-map'),canvas=button.querySelector('canvas');
+  const base=document.createElement('canvas');
+  base.width=canvas.width=672;base.height=canvas.height=368;
+  const g=base.getContext('2d'),ctx=canvas.getContext('2d');
+  const X=x=>(x+36)*4,Z=z=>(z+52)*4+56;
+  const zones=[[-33,32.8,'A','#304844'],[32.8,92.8,'B','#2c4050'],[92.8,129,'C','#694426']];
+  g.fillStyle='#0e191d';g.fillRect(0,0,672,368);
+  for(const [a,b,letter,tint] of zones){
+    g.fillStyle=tint;g.fillRect(X(a),Z(-49),4*(b-a),288);
+  }
+  g.strokeStyle='#aecdc31c';g.lineWidth=1;
+  for(let x=-30;x<=128;x+=10){g.beginPath();g.moveTo(X(x),68);g.lineTo(X(x),356);g.stroke()}
+  for(let z=-45;z<23;z+=10){g.beginPath();g.moveTo(12,Z(z));g.lineTo(660,Z(z));g.stroke()}
+  // Project actual collision footprints once. Overhead decks get a separate colour.
+  for(const s of solids){
+    if(s.highY<.38||s.lowY>2.5&&s.surface!=='deck'||s.hull.length<3)continue;
+    g.fillStyle=s.surface==='deck'||s.surface==='step'?'#92b6cd':'#87928a';
+    g.beginPath();for(const p of s.hull)g.lineTo(X(p.x),Z(p.z));g.closePath();g.fill();
+  }
+  g.strokeStyle='#dee6d4';g.lineWidth=4;g.strokeRect(12,68,648,288);
+  for(const x of [32.8,92.8]){
+    for(const [a,b] of [[-49,-43],[-37,-19],[-13,5],[11,23]]){
+      g.fillStyle='#e8e9d6';g.fillRect(X(x)-2,Z(a),4,(b-a)*4);
+    }
+    for(const z of [-40,-16,8]){
+      g.strokeStyle=x>90?'#ffb446':'#b2f0e1';g.lineWidth=6;
+      g.beginPath();g.moveTo(X(x)-12,Z(z)-7);g.lineTo(X(x),Z(z));g.lineTo(X(x)-12,Z(z)+7);g.stroke();
+    }
+  }
+  const names={'zh-CN':['靶场','货场','转运场'],en:['RANGE','DEPOT','CARGO'],ru:['ТИР','СКЛАД','ГРУЗ']};
+  let next=0;
+  function draw(now){
+    if(now<next)return;
+    next=now+66;
+    const lang=document.getElementById('language').value;
+    ctx.drawImage(base,0,0);
+    const pos=camera.position;
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    zones.forEach(([a,b,letter,tint],i)=>{
+      const selected=pos.x>=a&&pos.x<b;
+      ctx.fillStyle=selected?'#ffe09a':i===2?'#ffac54':tint;
+      ctx.fillRect(X(a),6,4*(b-a)-2,52);
+      ctx.fillStyle=selected||i===2?'#18211f':'#e0ede9';
+      ctx.font='bold 37px sans-serif';
+      ctx.fillText(letter+' '+(names[lang]||names.en)[i],X((a+b)/2),33,4*(b-a)-13);
+    });
+    const goal=patrol.marker;
+    if(goal){
+      ctx.save();ctx.translate(X(goal.x),Z(goal.z));ctx.rotate(Math.PI/4);
+      ctx.lineWidth=5;ctx.strokeStyle='#102026';ctx.fillStyle=goal.tint;
+      ctx.fillRect(-10,-10,20,20);ctx.strokeRect(-10,-10,20,20);ctx.restore();
+    }
+    ctx.save();ctx.translate(X(pos.x),Z(pos.z));ctx.rotate(-camera.rotation.y);
+    ctx.fillStyle='#45faff';ctx.strokeStyle='#091722';ctx.lineWidth=5;ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(0,-23);ctx.lineTo(15,15);ctx.lineTo(0,9);ctx.lineTo(-15,15);ctx.closePath();ctx.stroke();ctx.fill();
+    ctx.restore();
+  }
+  function toggle(){
+    const big=button.classList.toggle('expanded');
+    button.setAttribute('aria-expanded',String(big));next=0;
+  }
+  button.addEventListener('click',toggle);
+  window.addEventListener('keydown',e=>{
+    if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.code!=='KeyM'||document.querySelector('dialog[open]')||e.target.closest?.('input,select,textarea'))return;
+    e.preventDefault();toggle();
+  });
+  return draw;
+}
+
 function createPatrol(T,scene,range,camera){
   const parts=[], bots=[], color=new T.Color();
   const dark=0x263340, shell=0xe8e3ce, orange=0xf16023;
@@ -57716,7 +57809,11 @@ function createPatrol(T,scene,range,camera){
     if(!mesh.visible)return [];
     return bots.filter(b=>b.live&&!b.down && Math.hypot(b.root.position.x-origin.x,b.root.position.z-origin.z)<=radius).map(b=>knock(b));
   }
-  return {reset,update,shoot,blast,mission};
+  return {reset,update,shoot,blast,mission,get marker(){
+    if(!active)return null;
+    const p=loose?drop:carrier?carrier.root.position:pad.visible?pad.position:null;
+    return p?{x:p.x,z:p.z,tint:loose||!carrier?'#62ffe1':'#ffd333'}:null;
+  }};
 }
 
 function createGrenade(T, scene, onBurst, sphereContact) {
@@ -57792,7 +57889,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       prop.position.add(spawnStep);
       if(resolveContacts())break;
     }
-    fuse = 1.45;
+    fuse = 1.8;
     throwButton.disabled = true;
     scene.add(prop);
   }
@@ -58187,6 +58284,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       if(round.done) finishRound();
     },range.sphereContact);
     patrol=createPatrol(THREE,scene,range,camera);
+    const drawMap=createMiniMap(range.solids,camera,patrol);
     targets = createTargets(THREE,scene);
     weapons = createWeapons(THREE,camera,scene);
     controls = createControls(THREE,camera,canvas,{
@@ -58251,6 +58349,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       viewport.classList.toggle('aiming',zoom>.6);
       viewport.classList.toggle('scoped',equipment===2 && zoom>=.7);
       updateCompass(camera.rotation.y);
+      drawMap(now);
       steadyPosition.copy(camera.position);
       if (state==='playing' && grenade.shake>.001) {
         camera.position.addScaledVector(centerShake.randomDirection(),grenade.shake);

@@ -55074,9 +55074,12 @@ const collisionModule = (() => {
 
     function add(geometry, matrix, surface) {
       if (!templates.has(geometry)) templates.set(geometry, geometryTemplate(geometry));
+      const slope=surface?.ramp;
+      if(slope)surface='step';
       const shape = footprint(templates.get(geometry), matrix,surface);
       if (!shape) return;
       shape.surface=surface;
+      if(slope)shape.ramp=slope;
       shapes.push(shape);
       for (let x = Math.floor(shape.xMin/CELL); x <= Math.floor(shape.xMax/CELL); x++) {
         for (let z = Math.floor(shape.zMin/CELL); z <= Math.floor(shape.zMax/CELL); z++) {
@@ -55124,8 +55127,16 @@ const collisionModule = (() => {
       const goal=body.crouched?1:1.75;
       body.eye+=Math.max(-5*dt,Math.min(5*dt,goal-body.eye));
       const height=body.eye+.1;
+      // Every tread on one flight shares a single continuous walking plane.
+      // Meet the landing when the leading edge of the player reaches the deck.
+      function top(shape){
+        const r=shape.ramp;
+        if(!r)return shape.highY;
+        const progress=((position.x-r.x)*r.dir+(r.underground?0:RADIUS))/r.run;
+        return r.y+r.rise*Math.max(0,Math.min(1,progress));
+      }
       const climb=shape=>body.grounded && shape.surface==='step' ? .13 : 0;
-      const active=shape=>shape.highY>feet+EPS+climb(shape) && shape.lowY<feet+height-EPS;
+      const active=shape=>top(shape)>feet+EPS+climb(shape) && shape.lowY<feet+height-EPS;
 
       // A restored or externally positioned camera may start overlapping a prop.
       for (let i = 0; i < 8; i++) {
@@ -55158,14 +55169,15 @@ const collisionModule = (() => {
       let floor=baseHeight(position.x,position.z), ceiling=Infinity, surface=null;
       for(const shape of nearby(position.x,position.z,0,0)){
         if(!penetration(shape,position.x,position.z)) continue;
-        if(shape.highY<=feet+EPS+climb(shape) && shape.highY>floor){
-          floor=shape.highY;surface=shape.surface;
+        const level=top(shape);
+        if(level<=feet+EPS+climb(shape) && level>floor){
+          floor=level;surface=shape.surface;
         }
         if(shape.lowY>=feet+height-EPS) ceiling=Math.min(ceiling,shape.lowY-height);
       }
       const next=feet+body.vy*dt-9*dt*dt;
       body.vy-=18*dt;
-      const descending=body.grounded && body.surface==='step' && feet-floor<=.13;
+      const descending=body.grounded && (body.surface==='step'||surface==='step') && feet-floor<=.13;
       body.grounded=descending || next<=floor+EPS;
       body.surface=body.grounded?surface:null;
       if(body.grounded || next>=ceiling) body.vy=0;
@@ -55769,10 +55781,11 @@ const sceneModule = (() => {
       sub(end,-1.68,-22.55,7.56,3.36,2.5,'#465869');
       sub(90.28,-1.68,-25+sign*3.58,15.44,3.36,.24,'#586771');
       sub(90.28,-1.38,-25+sign*3.44,15.44,.31,.08,sign>0?'#f4913c':'#3ba6c2');
+      const slope={ramp:{x:90.28+sign*7.72,dir:sign,y:-3.36,run:7.56,rise:3.36,underground:true}};
       for(let i=0;i<28;i++){
         const h=(i+1)*.12;
         const x=90.28+sign*(7.72+(i+.5)*.27);
-        sub(x,-3.36+h/2,-25,.27,h,2.4,i%2?'#758899':'#596974','step');
+        sub(x,-3.36+h/2,-25,.27,h,2.4,i%2?'#758899':'#596974',slope);
       }
       const gate=90.28+sign*15.28;
       for(const side of [-1,1]){
@@ -55854,10 +55867,11 @@ const sceneModule = (() => {
       part('box',x,y-.14,z,w,.28,d,steel,0,0,0,true,'deck');
     }
     function stairs(x,y,z,dir,count,width){
+      const slope={ramp:{x,y,dir,run:Math.min(count*.27,y>0?helipad.x-5-x:Infinity),rise:count*.12}};
       for(let i=0;i<count;i++){
         const h=(i+1)*.12;
         const cx=x+dir*(i+.5)*.27;
-        part('box',cx,y+h/2,z,.27,h,width,i%2?tread:'#63777e',0,0,0,true,'step');
+        part('box',cx,y+h/2,z,.27,h,width,i%2?tread:'#63777e',0,0,0,true,slope);
         paintedStripe(cx-dir*.1,y+h+.004,z,.064,.006,width,i%5===0?warning:'#bcc7c7');
       }
     }
@@ -56281,11 +56295,15 @@ const sceneModule = (() => {
     const seaShader=new THREE.ShaderMaterial({
       uniforms:{clock:{value:0},detail:{value:0},mirror:{value:mirror.texture},projection:{value:projection}},
       vertexShader:`
-        uniform float clock;
+        uniform float clock,detail;
         varying vec3 p;
         void main(){
           p=(modelMatrix*vec4(position,1.)).xyz;
           p.y+=.073*sin(p.x*.73+clock)+.044*sin(p.z*1.1+p.x*.33-clock*1.3);
+          float t=clock;
+          float a=dot(p.xz,vec2(.39,.23))-.94*t,b=dot(p.xz,vec2(.17,-.68))-1.17*t;
+          p.y+=detail*(.102*sin(a)+.06*sin(b)+.023*sin(2.*a+b));
+          p.xz+=detail*.03*vec2(cos(a),cos(b));
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
       fragmentShader:`
@@ -56302,6 +56320,78 @@ const sceneModule = (() => {
           vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
           return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
         }
+        // Analytic derivatives of smooth value noise. Anisotropic wind bands are
+        // filtered according to the projected pixel footprint at the horizon.
+        vec3 band(vec2 q,vec2 dir,vec2 freq,float speed,float footprint){
+          mat2 axes=mat2(dir,vec2(-dir.y,dir.x));
+          vec2 st=(q*axes)*freq+clock*speed*vec2(-1.,.21);
+          vec2 i=floor(st),u=fract(st),f=u*u*(3.-2.*u);
+          float a=hash(i),b=hash(i+vec2(1,0)),c=hash(i+vec2(0,1)),d=hash(i+1.);
+          float e=a-b-c+d;
+          vec2 slope=6.*u*(1.-u)*(vec2(b-a,c-a)+f.yx*e);
+          float filterWeight=1.-smoothstep(.36,2.45,footprint*freq.x);
+          return vec3((a+dot(f,vec2(b-a,c-a))+f.x*f.y*e-.5),axes*(slope*freq))*filterWeight;
+        }
+        float hullDist(vec2 p,float halfWidth,float halfLength){
+          float z=p.y/halfLength;
+          float w=mix(.05,.58,smoothstep(-1.,-.89,z));
+          w=mix(w,.98,smoothstep(-.89,-.68,z))-.18*smoothstep(.85,1.,z);
+          return max(abs(p.x)-halfWidth*w,abs(p.y)-halfLength);
+        }
+        vec4 reflected(vec2 uv){
+          return texture2D(mirror,clamp(uv,.001,.999));
+        }
+        vec3 sea(vec2 q){
+          float t=clock,dist=distance(p,cameraPosition);
+          float px=max(length(dFdx(q)),length(dFdy(q)));
+          vec3 swell=.148*band(q,vec2(.91,.414),vec2(.41,.29),.52,px)
+                    +.088*band(q,vec2(.54,-.842),vec2(.92,.54),.73,px);
+          vec2 warp=q+swell.yz*.47;
+          vec3 wave=swell+.039*band(warp,vec2(.84,.543),vec2(2.4,.78),1.1,px)
+                         +.018*band(warp,vec2(.98,-.199),vec2(5.3,1.64),1.68,px)
+                         +.007*band(warp,vec2(.72,.694),vec2(11.7,3.7),2.3,px)
+                         +.0027*band(warp,vec2(.902,.432),vec2(25.,8.9),3.2,px);
+          float a=dot(q,vec2(.39,.23))-.94*t,b=dot(q,vec2(.17,-.68))-1.17*t;
+          vec2 grad=.102*cos(a)*vec2(.39,.23)+.06*cos(b)*vec2(.17,-.68)
+                    +.023*cos(2.*a+b)*vec2(.95,-.22)
+                    +.053*cos(q.x*.73+t)*vec2(1,0)+.044*cos(q.y*1.1+q.x*.33-t*1.3)*vec2(.33,1.1);
+          vec2 slope=grad+wave.yz*.59;
+          vec3 n=normalize(vec3(-slope.x,1.,-slope.y)),eye=normalize(cameraPosition-p);
+          vec3 ray=reflect(-eye,n);
+          float fres=.028+.91*pow(1.-clamp(dot(n,eye),0.,1.),4.7);
+          vec3 reflection=mix(vec3(.54,.62,.65),vec3(.095,.22,.36),smoothstep(-.09,.7,ray.y));
+          vec4 clip=projection*vec4(p,1.);
+          if(clip.w>0.&&cameraPosition.x>=74.){
+            vec2 uv=.5+.5*clip.xy/clip.w;
+            vec2 shift=vec2(dot(slope,normalize(vec2(eye.z,-eye.x)+vec2(.0001))),dot(slope,eye.xz));
+            uv+=shift*vec2(.083,.27)*smoothstep(.5,7.,dist);
+            vec2 blur=vec2(.00065,.0033)*(1.+3.*abs(wave.x));
+            vec4 ship=reflected(uv)*.46+(reflected(uv+blur)+reflected(uv-blur))*.27;
+            float fade=smoothstep(.0,.025,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
+            reflection=mix(reflection,ship.rgb*.7+vec3(.016,.035,.042),ship.a*fade);
+          }
+          float tug=hullDist(q-vec2(144.,-12.),2.08,6.4);
+          float cargo=hullDist(q-vec2(166.,-13.),6.46,33.);
+          vec2 dock=vec2(q.x-139.,abs(q.y+13.)-12.);
+          float pile=length(vec2(abs(dock.x)-5.*step(2.5,abs(dock.x)),abs(dock.y)-1.6))-.37;
+          float wall=min(q.x-133.,max(abs(dock.x)-6.,abs(dock.y)-2.));
+          float edge=min(min(tug,cargo),min(wall,pile));
+          vec3 deep=mix(vec3(.009,.039,.059),vec3(.024,.128,.141),clamp(.53+wave.x*2.3+n.z*.8,0.,1.));
+          float depthShade=.48+.52*smoothstep(0.,4.,edge);
+          vec3 col=mix(deep,reflection,fres)*depthShade;
+          vec3 sunlight=normalize(vec3(39.,12.,-23.));
+          float sun=max(0.,dot(ray,sunlight));
+          col+=depthShade*vec3(1.,.82,.58)*(6.*pow(sun,1400.)+.71*pow(sun,160.)+.14*pow(sun,21.));
+          float rim=max(0.,edge+wave.x*1.35+.1*sin(q.x*2.2+q.y*2.8-t*1.4));
+          if(rim<1.75){
+            vec2 foamUV=warp+vec2(.06*t,-.11*t);
+            float bubbles=.54*noise(foamUV*4.)+.31*noise(foamUV*13.+t*.24)+.15*noise(foamUV*36.);
+            float lacing=sin(14.*rim-2.3*t+8.*bubbles);
+            float foam=(1.-smoothstep(.0,1.55,rim))*smoothstep(.47,.68,bubbles+.1*lacing+.22*exp(-5.*rim));
+            col=mix(col,vec3(.76,.83,.81),.88*foam);
+          }
+          return mix(col,vec3(.59,.69,.74),smoothstep(40.,150.,dist));
+        }
         float waves(vec2 q){
           vec2 drift=clock*vec2(.39,-.17);
           mat2 rot=mat2(.8,.6,-.6,.8);
@@ -56309,6 +56399,8 @@ const sceneModule = (() => {
             +.16*noise(q*vec2(4.,8.)+drift*2.)+.065*noise(rot*q*16.-drift*3.);
         }
         void main(){
+          if(detail>.5){gl_FragColor=vec4(sea(p.xz),1.);}
+          else {
           vec2 q=p.xz;
           float t=clock,h=waves(q),dist=distance(p,cameraPosition);
           vec2 slope=vec2(waves(q+vec2(.042,0)),waves(q+vec2(0,.042)))-h;
@@ -56333,6 +56425,7 @@ const sceneModule = (() => {
           tint=mix(tint,vec3(.75,.87,.84),foam*.81);
           tint=mix(tint,vec3(.65,.76,.83),smoothstep(38.,150.,dist));
           gl_FragColor=vec4(tint,1.);
+          }
           #include <colorspace_fragment>
         }`
     });
@@ -57770,7 +57863,7 @@ const targetsModule = (() => {
 const audioModule = (() => {
   // All voices share one user-activated context. Short envelopes avoid clicks at either end.
   function createAudio() {
-    let context, output, noise, volume=.55;
+    let context, output, noise, volume=.55, left=false;
     function unlock() {
       const Audio=window.AudioContext || window.webkitAudioContext;
       if(!Audio)return;
@@ -57821,14 +57914,29 @@ const audioModule = (() => {
         tone(0,.18,105,40,.13,'triangle');
         for(let i=0;i<4;i++)rustle(.095*i,.27,(metal?2300:1200)-160*i,.7,.145-.027*i);
       },
-      footstep(metal,crouched,running){
+      footstep(metal,crouched,running,landing=false){
         if(!ready())return;
-        const gain=(crouched?.34:running?1.18:1)*(.9+.2*Math.random());
+        const gain=(landing?1.52:crouched?.34:running?1.18:1)*(.9+.2*Math.random());
         tone(0,.098,126,45,.17*gain,'triangle');
         rustle(0,.072,530,.7,.19*gain,'lowpass');
         if(metal){
-          tone(.009,.145,720+Math.random()*70,440,.047*gain);
-          rustle(.012,.09,2450,1.3,.12*gain);
+          left=!left;
+          const timbre=(left?.966:1.033)*(.985+.03*Math.random());
+          // Inharmonic steel plate modes, followed by a lighter loose fastener.
+          for(const [hz,level,tail] of [[158,.128,.71],[319,.077,.54],[566,.065,.84],[927,.053,.66],[1451,.035,.48],[2377,.021,.36]]){
+            const f=hz*timbre*(landing?.86:1);
+            tone(.003,tail*(landing?1.48:1),f*1.013,f,level*gain);
+          }
+          rustle(0,.055,3040,1.1,.31*gain);
+          const tap=.036+.024*Math.random();
+          rustle(tap,.066,1890,1.45,.19*gain);
+          tone(tap,.55,1245*timbre,1239*timbre,.046*gain);
+          tone(tap+.008,.39,1864*timbre,1857*timbre,.024*gain);
+          if(landing){
+            tone(0,.42,105,54,.27,'triangle');
+            rustle(.09,.15,820,1.6,.23);
+            tone(.098,.74,426,420,.077);
+          }
         }else{
           rustle(.009,.112,1630+Math.random()*450,.7,.14*gain);
           rustle(.048,.092,3600,.6,.045*gain);
@@ -58234,7 +58342,13 @@ const controlsModule = (() => {
       const dx = (sliding?slideX:side*cosine-forward*sine)*step;
       const dz = (sliding?slideZ:-side*sine-forward*cosine)*step;
       const wasCrouched=body.crouched;
-      for(let i=0;i<count;i++) callbacks.movePlayer(camera.position,dx,dz,body,dt/count);
+      let landed=false;
+      for(let i=0;i<count;i++){
+        const impact=!body.grounded&&body.vy < -2;
+        callbacks.movePlayer(camera.position,dx,dz,body,dt/count);
+        if(impact&&body.grounded&&(body.surface==='deck'||body.surface==='step'))landed=true;
+      }
+      if(landed){stride=0;callbacks.onStep(true,body.crouched,false,true)}
       const mx=camera.position.x-startX,mz=camera.position.z-startZ;
       const distance=Math.hypot(mx,mz);
       const divisor=Math.max(dt,distance/speed,1e-6);

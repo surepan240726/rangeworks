@@ -55253,12 +55253,12 @@ const collisionModule = (() => {
       }
 
       // The offshore limit only affects players. Projectiles pass through.
-      if(position.x>133){
-        position.x=Math.min(156,position.x);
+      if(position.x>256.2){
+        position.x=Math.min(279.2,position.x);
         position.z=Math.min(22.73,Math.max(-48.73,position.z));
       }
       const water=inSea(position.x,position.z);
-      if(wet&&!water&&feet<-.12 && Math.abs(position.x-141.5)<.72){
+      if(wet&&!water&&feet<-.12 && Math.abs(position.x-264.7)<.72){
         const center=position.z<-13?-25:-1;
         body.ladder={y:position.y,z:position.z,dir:Math.sign(center-position.z),t:0};
         body.swimming=true;body.grounded=false;body.crouched=false;body.vy=0;body.eye=1.75;
@@ -55378,14 +55378,14 @@ function clearSegment(range,origin,end){
   return dist<.001 || !range.blocked({origin,direction:direction.normalize()},dist-.001);
 }
 function inSea(x,z){
-  return x>133 && !(x<=145 && (Math.abs(z+25)<=2 || Math.abs(z+1)<=2));
+  return x>256.2 && !(x<=268.2 && (Math.abs(z+25)<=2 || Math.abs(z+1)<=2));
 }
 function baseHeight(x,z,y=0){
   if(y<-.28&&x>=60&&x<=96&&z>=-43.58&&z<=-28.58)return -3.36;
   if(inSea(x,z))return -1.18;
   return x>=75&&x<=105.56&&Math.abs(z+25)<=3.7?-3.36:0;
 }
-const rescueBuoy={x:154,z:-13,y:-1.18};
+const rescueBuoy={x:277.2,z:-13,y:-1.18};
 const helipad={x:66,z:-13,y:5.88,r:3.65};
 const patrolBlocks=[-37,-13,11].flatMap(z=>[45,64,83].map(x=>[x,z]));
 // scene.js
@@ -55560,7 +55560,7 @@ const sceneModule = (() => {
     mountains({z:-129,width:310,heights:highRidge,color:'#77939b',snow:'#d7e2de'});
     mountains({z:-86,width:230,heights:lowRidge,color:'#758e89'});
     [halfPi,-halfPi,Math.PI].forEach(rotation=>{
-      mountains({z:rotation===-halfPi?-268:-100,width:206,heights:highRidge.map(v=>v*.72),color:'#819b9d',snow:'#d7e2de',rotation});
+      mountains({z:rotation===-halfPi?-392:-100,width:680,heights:highRidge.map(v=>v*.72),color:'#819b9d',snow:'#d7e2de',rotation});
     });
 
     // Broken, angular cloud banks above the peaks.
@@ -55579,7 +55579,7 @@ const sceneModule = (() => {
 
     const foliage=[['#485e4d','#576e56','#71866a'],['#4d6350','#60745a','#75886a'],['#506650','#647b5e','#789071']];
     function pine(x,z,height, distant=false) {
-      if(x>=132)x+=108;
+      if(x>=132)x+=231.2;
 
       const y=-.6;
       const radius=height*between(.16,.245);pines.push([x,z,height,radius]);
@@ -55914,7 +55914,7 @@ const sceneModule = (() => {
       m.rotation.x=-halfPi;m.position.set((x0+x1)/2,-.018,(z0+z1)/2);
       m.receiveShadow=true;root.add(m);m.userData.paving='asphalt_02';lowWorld.push(m);
     }
-    for(const [lo,hi,left,right,tint] of [[35,92.8,75,82.56,0xcbdfff],[92.8,133,98,105.56,0xf7c8b3]]){
+    for(const [lo,hi,left,right,tint] of [[35,92.8,75,82.56,0xcbdfff],[92.8,133,98,105.56,0xcbdfff]]){
       pavement(lo,hi,-51,-26.2,tint);pavement(lo,hi,-23.8,25,tint);
       pavement(lo,left,-26.2,-23.8,tint);pavement(right,hi,-26.2,-23.8,tint);
     }
@@ -55938,13 +55938,14 @@ const sceneModule = (() => {
         const x=90.28+sign*(7.72+(i+.5)*.27);
         sub(x,-3.36+h/2,-25,.27,h,2.4,i%2?'#758899':'#596974',slope);
       }
+      rail(slope.ramp.x,0,-25,2.52,true);
       const gate=90.28+sign*15.28;
       for(const side of [-1,1]){
         box(gate,1.23,-25+side*1.31,.16,2.46,.16,'#344855');
         rail(end,0,-25+side*1.26,7.56,false);
       }
       box(gate,2.55,-25,.2,.56,2.85,'#1c3941');
-      picture(lettering(sign<0?'B1   /   C ↓':'B1   /   B ↓','#9fffe0'),gate+sign*.12,2.55,-25,2.68,.52,0,sign*halfPi);
+      picture(lettering(sign<0?'B1   /   E ↓':'B1   /   W ↓','#9fffe0'),gate+sign*.12,2.55,-25,2.68,.52,0,sign*halfPi);
       for(const x of [84,89,94,97]){
         sub(x,-1.8,-25+sign*3.24,.31,3,.36,'#293643');
         sub(x,-2.72,-25+sign*2.9,1.44,1.28,.8,'#334c5a');
@@ -55958,27 +55959,30 @@ const sceneModule = (() => {
       sub(x,-2.22,z,1.48,2.28,1.18,'#253947');
       for(let j=0;j<4;j++)sub(x,-1.42-j*.38,z,1.51,.09,1.21,'#5ec1bf');
     }
-    for(let i=0;i<16;i++){
+    for(let i=0;i<37;i++){
       wallBay(36+6*i,northWallZ,0,i);
       wallBay(36+6*i,southWallZ,Math.PI,i);
     }
     for(let i=0;i<12;i++){
-      if(i%4!==1)wallBay(92.8,-46+6*i,-halfPi,i);
+      if(i%4!==1)wallBay(152.8,-46+6*i,-halfPi,i);
 
     }
-    for(let i=0;i<45;i++)pine(between(47,130),between(28,40),between(6,14),true);
+    for(let i=0;i<45;i++)pine(between(47,250),between(28,40),between(6,14),true);
+    pavement(133,152.8,-51,25,0xcbdfff);
+    pavement(152.8,207,-51,25,0xf7c8b3);
+    pavement(207,256.2,-51,25,0xf7c8b3);
     // Sector C: loading cranes, open freight lanes and a container maze.
     for(const z of [-40,-16,8]){
-      box(92.8,5.8,z,.72,4.3,6.3,'#df7029');
-      picture(lettering('C','#fff9dd','#bd501f'),92.41,6.2,z,6,3,0,-halfPi);
-      picture(lettering('B   /   DEPOT','#fff9dd','#325569'),93.19,5.9,z,6,1.7,0,halfPi);
+      box(152.8,5.8,z,.72,4.3,6.3,'#df7029');
+      picture(lettering('C','#fff9dd','#bd501f'),152.41,6.2,z,6,3,0,-halfPi);
+      picture(lettering('B   /   DEPOT','#fff9dd','#325569'),153.19,5.9,z,6,1.7,0,halfPi);
       for(let j=0;j<3;j++)for(const side of [-1,1]){
-        part('box',86+j*1.65,.012,z+side*.44,1.38,.012,.23,'#ffbd54',0,side*.72,0,false,false);
+        part('box',146+j*1.65,.012,z+side*.44,1.38,.012,.23,'#ffbd54',0,side*.72,0,false,false);
       }
-      picture(lettering('C  /  HARBOR','#ffcf78'),92.41,4.12,z,5.7,.9,0,-halfPi);
+      picture(lettering('C  /  HARBOR','#ffcf78'),152.41,4.12,z,5.7,.9,0,-halfPi);
       for(const sign of [-1,1]){
-        box(92.8,1.85,z+sign*3,.85,3.7,.34,'#e39e38');
-        for(let k=0;k<4;k++)box(92.8,.5+k*.77,z+sign*3,.9,.29,.37,'#374446');
+        box(152.8,1.85,z+sign*3,.85,3.7,.34,'#e39e38');
+        for(let k=0;k<4;k++)box(152.8,.5+k*.77,z+sign*3,.9,.29,.37,'#374446');
       }
     }
     for(const z of [-37,-13,11]){
@@ -55992,8 +55996,8 @@ const sceneModule = (() => {
       box(101,6.8,z,2,.56,1.5,'#31434d');
       box(101,5.74,z,.08,1.65,.08,'#374446');
       box(101,4.84,z,.64,.35,.64,'#ec9535');
-      container(119,0,z-.25,9,.06,['#ae5534','#7b3424','#e39a59'],'C / 07');
-      container(119,0,z+3.6,9,0,ochre,'C / 08');
+      if(z!==-13)container(119,0,z-.25,9,.06,['#ae5534','#7b3424','#e39a59'],'B / 07');
+      container(119,0,z+3.6,9,0,ochre,'B / 08');
       if(z!==-13)container(119,3.09,z-.25,9,.06,pale,'TRANSFER');
       for(let x=95;x<128;x+=3)paintedStripe(x,.01,z,1.5,.012,.12,'#ffe5a5');
     }
@@ -56134,8 +56138,8 @@ const sceneModule = (() => {
       crate(x+1,0,z,.82,angle);
     }
     for(const z of [-25,-1]){
-      box(92.8,5.12,z,.42,2,14,'#52636a');
-      box(92.8,6.17,z,.5,.1,14,warning);
+      box(152.8,5.12,z,.42,2,14,'#52636a');
+      box(152.8,6.17,z,.5,.1,14,warning);
     }
     // Keep all patrol lanes clear around the central structures.
     patrolBlocks.forEach(([x,z],i)=>{
@@ -56210,15 +56214,87 @@ const sceneModule = (() => {
       }
     });
 
+    // East freight circuit. Each bay leaves clear lanes on all four sides.
+    function hall(x,z,id,trim){
+      const siding='#466175';
+      for(const side of [-1,1]){
+        const edge=z+side*5.8;
+        for(const k of [-5,0,5]){
+          box(x+k,3,edge,.31,6,.31,steel);
+          box(x+k,.54,edge,.44,1.08,.44,warning);
+        }
+        box(x,4.85,edge,10.4,2.3,.18,siding);
+        box(x,3.78,edge,10.5,.18,.22,trim);
+        for(const k of [-3.6,3.6])box(x+k,1.88,edge,2.8,3.76,.2,siding);
+        box(x+side*5,4.9,z,.24,2.2,11.8,siding);
+        box(x+side*5,3.84,z,.29,.18,11.8,trim);
+        picture(lettering(id,'#ffffff',trim),x+side*5.14,4.94,z,6.8,1.52,0,side*halfPi);
+        for(const k of [-1,1]){
+          box(x+side*5,1.9,z+k*4.4,.23,3.8,2.8,siding);
+          for(let j=0;j<4;j++)box(x+side*5, .44+j*.87,z+k*2.93,.33,.39,.22,warning);
+        }
+        box(x+side*2.83,6.09,z,5.15,.24,12.1,steel);
+        box(x+side*2.64,5.72,z,.17,.18,11,'#e8efe2');
+        crate(x+side*3.3,0,z-3.8*side,1.45);
+        crate(x+side*3.3,0,z-2.24*side,1.21);
+        paintedStripe(x,.012,z+side*2.46,12,.012,.09,trim);
+      }
+    }
+    hall(139,-37,'B  /  12','#d06e37');
+    hall(139,11,'B  /  14','#257873');
+    // Roofed sorting floor with an open gallery overhead.
+    deck(135,3.6,-13,12,3.3);
+    stairs(120.9,0,-13,1,30,3.3);
+    stairs(149.1,0,-13,-1,30,3.3);
+    for(const sign of [-1,1]){
+      rail(135,3.6,-13+sign*1.54,12,false);
+      for(const x of [129.4,140.6]){
+        box(x,3.59,-13+sign*1.41,.26,7.18,.26,steel);
+        box(x,.46,-13+sign*1.41,.36,.92,.36,warning);
+      }
+      box(135,6.86,-13+sign*1.41,12,.33,.28,warning);
+    }
+    box(135,7.17,-13,13,.2,4.5,steel);
+    for(const z of [-25,-1]){
+      for(let x=96;x<250;x+=4)paintedStripe(x,.01,z,1.8,.01,.11,'#ffe6aa');
+    }
+    const rust=['#b34e2b','#702815','#ec934a'],jade=['#287274','#204654','#75c2b5'];
+    for(const [i,z] of [-37,-13,11].entries()){
+      for(const [j,x] of [163,182,201,220,239].entries()){
+        const id='C / '+(10+i*5+j);
+        if((j===1&&i!==1)||(j===3&&i===1)){hall(x,z,id,'#ba5229');continue}
+        if((j===2&&i===0)||(j===4&&i===2)){
+          for(const side of [-1,1]){
+            const u=x+side*2.6;
+            part('cylinder',u,3.6,z,2.13,7.2,2.13,'#b2c4c4');
+            for(const h of [.35,5.66,7.21])part('cylinder',u,h,z,2.19,.31,2.19,h>6?steel:'#c45234');
+            box(u,7.54,z,1.15,.36,1.15,steel);
+          }
+          continue;
+        }
+        const angle=j&&(i+j)%2?halfPi:0;
+        for(const side of [-1,1]){
+          if(j===0&&side<0)continue;
+          const u=x+Math.sin(angle)*side*3.55,v=z+Math.cos(angle)*side*3.55;
+          const colors=[rust,jade,ochre,blue];
+          container(u,0,v,9,angle,colors[(i+j+side+1)%4],id);
+          if(side===1||j===2)container(u,3.08,v,9,angle,colors[(i+j+2)%4],id);
+        }
+        if(j!==0)crate(x,0,z,1.52,.13);
+      }
+    }
+    for(const x of [156,172,191,210,229,248]){
+      for(let z=-46;z<21;z+=4)paintedStripe(x,.01,z,.095,.01,2.1,warning);
+    }
     // The quay continues into two open, walkable jetties.
     const seaLevel=-1.18, portInk='#263945',portGold='#ffb43e';
-    for(const z of [-49,23])box(131,2,z,4.4,4,.65,'#6d7e7f');
-    box(132.45,-.82,-13,1.12,1.58,72,'#55656b');
+    for(const z of [-49,23])box(254.2,2,z,4.4,4,.65,'#6d7e7f');
+    box(255.65,-.82,-13,1.12,1.58,72,'#55656b');
     // Quay skirts, crane foundations and ladders remain solid.
     function marine(x,y,z,w,h,d,c){
       part('box',x,y,z,w,h,d,c,0,0,0,false,'marine');
     }
-    for(const z of [-36,10])box(137,-.82,z,6.99,2.69,9.99,'#525e65');
+    for(const z of [-36,10])box(260.2,-.82,z,6.99,2.69,9.99,'#525e65');
     function seaFence(x,z,length,alongZ){
       marine(x,-.81,z,alongZ?.17:length,1.62,alongZ?length:.17,portInk);
       for(const h of [.42,.99,2.17])part('box',x,h,z,alongZ?.052:length,.061,alongZ?length:.052,h===.99?portGold:portInk,0,0,0,true,'shoreRail');
@@ -56228,29 +56304,29 @@ const sceneModule = (() => {
         box(x+(alongZ?0:u),1.09,z+(alongZ?u:0),.095,2.18,.095,portInk);
       }
     }
-    for(const [a,b] of [[-49,-27],[-23,-3],[1,23]])seaFence(132.8,(a+b)/2,b-a,true);
+    for(const [a,b] of [[-49,-27],[-23,-3],[1,23]])seaFence(256.0,(a+b)/2,b-a,true);
     for(const z of [-25,-1]){
-      box(139,-.28,z,12,.56,4,'#778184');
+      box(262.2,-.28,z,12,.56,4,'#778184');
       for(const side of [-1,1]){
-        seaFence(136.7,z+side*1.94,7.8,false);
-        seaFence(143.7,z+side*1.94,2.6,false);
-        for(const x of [140.78,142.22])marine(x,-.39,z+side*2.09,.078,2.73,.078,portGold);
-        for(let i=0;i<6;i++)paintedStripe(141.5,-.05-i*.31,z+side*2.09,1.44,.072,.1,portGold);
-        for(const x of [134,139,144]){
+        seaFence(259.9,z+side*1.94,7.8,false);
+        seaFence(266.9,z+side*1.94,2.6,false);
+        for(const x of [263.98,265.42])marine(x,-.39,z+side*2.09,.078,2.73,.078,portGold);
+        for(let i=0;i<6;i++)paintedStripe(264.7,-.05-i*.31,z+side*2.09,1.44,.072,.1,portGold);
+        for(const x of [257.2,262.2,267.2]){
           part('cylinder',x,-1,z+side*1.6,.35,2,.35,portInk);
           part('tire',x,-.63,z+side*2.18,.52,.52,.43,'#242e35');
         }
       }
-      seaFence(145,z,4,true);
-      for(let x=133.25;x<145;x+=.5)paintedStripe(x,.006,z,.47,.012,3.8,x%1>.5?'#99866a':'#a39278');
-      for(const side of [-1,1])paintedStripe(139,.015,z+side*1.77,12,.014,.075,portGold);
+      seaFence(268.2,z,4,true);
+      for(let x=256.45;x<268.2;x+=.5)paintedStripe(x,.006,z,.47,.012,3.8,x%1>.5?'#99866a':'#a39278');
+      for(const side of [-1,1])paintedStripe(262.2,.015,z+side*1.77,12,.014,.075,portGold);
     }
     for(let z=-46;z<22;z+=5){
       if(Math.abs(z+25)<3||Math.abs(z+1)<3)continue;
-      box(132,.08,z,.83,.16,.8,portInk);
-      part('cylinder',132,.36,z,.22,.52,.22,portGold);
-      part('cylinder',132,.68,z,.31,.125,.31,portInk);
-      part('tire',133.12,-.55,z,.6,.6,.5,'#192532',0,halfPi);
+      box(255.2,.08,z,.83,.16,.8,portInk);
+      part('cylinder',255.2,.36,z,.22,.52,.22,portGold);
+      part('cylinder',255.2,.68,z,.31,.125,.31,portInk);
+      part('tire',256.32,-.55,z,.6,.6,.5,'#192532',0,halfPi);
     }
     // Open-front transit shed with sawtooth canopy.
     for(const z of [-28.4,-21.6]){
@@ -56484,12 +56560,12 @@ const sceneModule = (() => {
       }
       root.add(ship,reflection);return {ship,reflection,outfit};
     }
-    const fleet=[vessel(166,-13,false)];
+    const fleet=[vessel(289.2,-13,false)];
     const mirrorScene=new THREE.Scene(),mirror=new THREE.WebGLRenderTarget(512,320);
     for(const {reflection} of fleet)mirrorScene.add(reflection);
     const projection=new THREE.Matrix4();
     function reflectSea(renderer,camera){
-      if(camera.position.x<74)return;
+      if(camera.position.x<197)return;
       camera.updateMatrixWorld();
       projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       const alpha=renderer.getClearAlpha();
@@ -56567,7 +56643,7 @@ const sceneModule = (() => {
           float fres=.028+.91*pow(1.-clamp(dot(n,eye),0.,1.),4.7);
           vec3 reflection=mix(vec3(.54,.62,.65),vec3(.095,.22,.36),smoothstep(-.09,.7,ray.y));
           vec4 clip=projection*vec4(p,1.);
-          if(clip.w>0.&&cameraPosition.x>=74.){
+          if(clip.w>0.&&cameraPosition.x>=197.){
             vec2 uv=.5+.5*clip.xy/clip.w;
             vec2 shift=vec2(dot(slope,normalize(vec2(eye.z,-eye.x)+vec2(.0001))),dot(slope,eye.xz));
             uv+=shift*vec2(.083,.27)*smoothstep(.5,7.,dist);
@@ -56576,10 +56652,10 @@ const sceneModule = (() => {
             float fade=smoothstep(.0,.025,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
             reflection=mix(reflection,ship.rgb*.7+vec3(.016,.035,.042),ship.a*fade);
           }
-          float cargo=hullDist(q-vec2(166.,-13.),6.46,33.);
-          vec2 dock=vec2(q.x-139.,abs(q.y+13.)-12.);
+          float cargo=hullDist(q-vec2(289.2,-13.),6.46,33.);
+          vec2 dock=vec2(q.x-262.2,abs(q.y+13.)-12.);
           float pile=length(vec2(abs(dock.x)-5.*step(2.5,abs(dock.x)),abs(dock.y)-1.6))-.37;
-          float wall=min(q.x-133.,max(abs(dock.x)-6.,abs(dock.y)-2.));
+          float wall=min(q.x-256.2,max(abs(dock.x)-6.,abs(dock.y)-2.));
           float edge=min(cargo,min(wall,pile));
           vec3 deep=mix(vec3(.009,.039,.059),vec3(.024,.128,.141),clamp(.53+wave.x*2.3+n.z*.8,0.,1.));
           float depthShade=.48+.52*smoothstep(0.,4.,edge);
@@ -56618,9 +56694,9 @@ const sceneModule = (() => {
           vec4 clip=projection*vec4(p,1.);
           vec2 uv=.5+.5*clip.xy/max(.01,clip.w)+slope*vec2(.14,.31);
           vec4 hull=texture2D(mirror,clamp(uv,.001,.999));
-          if(clip.w>0.&&cameraPosition.x>=74.)sky=mix(sky,hull.rgb*.84,hull.a);
-          float edge=q.x-133.;
-          edge=min(edge,max(abs(q.x-139.)-6.,abs(abs(q.y+13.)-12.)-2.));
+          if(clip.w>0.&&cameraPosition.x>=197.)sky=mix(sky,hull.rgb*.84,hull.a);
+          float edge=q.x-256.2;
+          edge=min(edge,max(abs(q.x-262.2)-6.,abs(abs(q.y+13.)-12.)-2.));
           float white=noise(q*6.+t*.43)*.55+noise(q*17.-t*.72)*.45;
           float foam=(1.-smoothstep(.0,.74,abs(edge)+.55*(h-.8)))*smoothstep(.38,.75,white);
           vec3 deep=mix(vec3(.006,.047,.067),vec3(.021,.21,.19),smoothstep(.3,1.28,h)*.66);
@@ -56661,7 +56737,7 @@ const sceneModule = (() => {
         }`
     });
     const ocean=new THREE.Mesh(new THREE.PlaneGeometry(152,384,92,224),seaShader);
-    ocean.rotation.x=-halfPi;ocean.position.set(209,seaLevel,-13);root.add(ocean);
+    ocean.rotation.x=-halfPi;ocean.position.set(332.2,seaLevel,-13);root.add(ocean);
     function portQuality(high){
       seaShader.uniforms.detail.value=high?1:0;
       for(const {reflection,outfit} of fleet){reflection.visible=true;outfit(high)}
@@ -56755,11 +56831,11 @@ const sceneModule = (() => {
         part(float,new T.TorusGeometry(.59,.15,10,6,.36),0,0,0,1,1,1,0xfff9d9,q,lit);
       }
       const davit=new T.Group();group.add(davit);
-      beam(davit,[160,3.8,z],[160,6.15,z],.145,signal);
-      beam(davit,[160,5.96,z],[158.5,5.96,z],.118,signal);
-      beam(davit,[160,4.65,z],[158.62,5.96,z],.07,ink);
-      part(davit,ball,158.5,5.96,z,.19,.19,.12,ink);
-      const anchor=new T.Vector3(158.5,5.93,z),end=new T.Vector3();
+      beam(davit,[283.2,3.8,z],[283.2,6.15,z],.145,signal);
+      beam(davit,[283.2,5.96,z],[281.7,5.96,z],.118,signal);
+      beam(davit,[283.2,4.65,z],[281.82,5.96,z],.07,ink);
+      part(davit,ball,281.7,5.96,z,.19,.19,.12,ink);
+      const anchor=new T.Vector3(281.7,5.93,z),end=new T.Vector3();
       const line=new T.Mesh(rod,new T.MeshStandardMaterial({color:0xffca62}));group.add(line);
       for(const [g,cache] of batches)for(const [mat,b] of cache){
         const geo=new T.BufferGeometry();
@@ -56805,13 +56881,13 @@ const sceneModule = (() => {
         const wide=Math.max(1,Math.min(1.85,1/camera.aspect));
         if(sea){
           const lift=ease(.35,3.35);
-          float.position.lerp(end.set(157.88,5.14,z),lift);
+          float.position.lerp(end.set(281.08,5.14,z),lift);
           float.rotation.x*=1-lift;float.rotation.z*=1-lift;
           rider.position.copy(float.position);rider.rotation.y=Math.PI/2;
           for(const {leg,arm,side} of limbs){
             leg.rotation.x=-.24+side*.14*Math.sin(time*4);arm.rotation.x=-.74;
           }
-          camera.position.set(149.6-2*wide,1.2+lift*4,z+4.6*wide);
+          camera.position.set(272.8-2*wide,1.2+lift*4,z+4.6*wide);
           camera.lookAt(float.position.x,float.position.y+.42,z);
         }else{
           const enter=ease(.3,1.05),lift=ease(1.68,2.7),away=ease(2.28,2.42);
@@ -57011,37 +57087,37 @@ const sceneModule = (() => {
       }
       // Ship-to-shore trusses rise from reinforced dolphin foundations, clear of both piers.
       for(const z of [-36,10]){
-        block(137,-.82,z,7,2.7,10,steel);
+        block(260.2,-.82,z,7,2.7,10,steel);
         for(const sign of [-1,1]){
           const edge=z+sign*3.6,tip=z+sign*1.95;
-          block(137,.85,edge,6.8,.68,1.4,ink);
-          for(const x of [134.7,139.3]){
-            span([x,1,edge],[137,20,tip],.85,oxide);
+          block(260.2,.85,edge,6.8,.68,1.4,ink);
+          for(const x of [257.9,262.5]){
+            span([x,1,edge],[260.2,20,tip],.85,oxide);
             for(let j=0;j<3;j++)block(x,1.3+j*.21,edge,1.36,.14,1.52,j===1?ink:enamel);
           }
-          span([137,19,tip],[137,33,tip],.77,oxide);
-          for(const x of [115,153,173])span([137,33,tip],[x,21.8,tip],.096,ink,true);
-          cable(115,20,135,19.8,tip,1.42);
-          block(144,20,tip,60,1,1.04,oxide);
-          block(144,22,tip,60,.34,.34,enamel);
+          span([260.2,19,tip],[260.2,33,tip],.77,oxide);
+          for(const x of [238.2,276.2,296.2])span([260.2,33,tip],[x,21.8,tip],.096,ink,true);
+          cable(238.2,20,258.2,19.8,tip,1.42);
+          block(267.2,20,tip,60,1,1.04,oxide);
+          block(267.2,22,tip,60,.34,.34,enamel);
           for(let j=0;j<24;j++){
-            const x=114+j*2.5;
+            const x=237.2+j*2.5;
             span([x,j%2?22:20.3,tip],[x+2.5,j%2?20.3:22,tip],.2,oxide);
           }
-          for(const x of [154,157])span([x,19,tip],[x,12,tip],.045,ink,true);
-          lamp(134,19.4,tip);
+          for(const x of [277.2,280.2])span([x,19,tip],[x,12,tip],.045,ink,true);
+          lamp(257.2,19.4,tip);
         }
-        block(137,33,z,.92,.8,4.7,oxide);
-        block(137,33.8,z,.42,.51,.42,0xff3520,true);
-        block(121,22.4,z,10,4.36,3.48,steel);
-        block(121,24.7,z,10.4,.28,3.8,ink);
-        for(let j=0;j<7;j++)block(115.93,21+j*.39,z,.22,.16,2.53,ink);
-        block(155.5,19.28,z,4.9,.83,5.1,ink);
-        block(155.5,11.7,z,3.85,.63,6.7,enamel);
-        for(let j=0;j<8;j++)block(155.5,11.67,z-3+j*.85,3.9,.67,.32,ink);
-        block(151.8,18.1,z,2.4,2.91,2.72,enamel);
-        block(150.55,18.53,z,.1,1.49,2.33,0x23434b);
-        for(const sign of [-1,1])block(151.85,18.5,z+sign*1.4,2,1.5,.12,0x294847);
+        block(260.2,33,z,.92,.8,4.7,oxide);
+        block(260.2,33.8,z,.42,.51,.42,0xff3520,true);
+        block(244.2,22.4,z,10,4.36,3.48,steel);
+        block(244.2,24.7,z,10.4,.28,3.8,ink);
+        for(let j=0;j<7;j++)block(239.13,21+j*.39,z,.22,.16,2.53,ink);
+        block(278.7,19.28,z,4.9,.83,5.1,ink);
+        block(278.7,11.7,z,3.85,.63,6.7,enamel);
+        for(let j=0;j<8;j++)block(278.7,11.67,z-3+j*.85,3.9,.67,.32,ink);
+        block(275.0,18.1,z,2.4,2.91,2.72,enamel);
+        block(273.75,18.53,z,.1,1.49,2.33,0x23434b);
+        for(const sign of [-1,1])block(275.05,18.5,z+sign*1.4,2,1.5,.12,0x294847);
       }
       for(const z of [-37,-13,11]){
         for(const x of [97,105]){
@@ -57238,7 +57314,7 @@ const sceneModule = (() => {
       solids:collision.shapes,blocked:collision.blocked,
       trace(ray,distance){
         const hit=collision.trace(ray,distance);
-        if(ray.origin.x+ray.direction.x*hit.distance>157){
+        if(ray.origin.x+ray.direction.x*hit.distance>280.2){
           const rc=new THREE.Raycaster(ray.origin,ray.direction,0,hit.distance);
           const face=rc.intersectObject(fleet[0].ship,false)[0];
           if(face){hit.normal=face.face.normal.clone().transformDirection(face.object.matrixWorld);hit.distance=face.distance;hit.water=false}
@@ -59458,14 +59534,14 @@ function createMiniMap(solids,camera,patrol){
   const base=document.createElement('canvas');
   base.width=canvas.width=672;base.height=canvas.height=368;
   const g=base.getContext('2d'),ctx=canvas.getContext('2d');
-  const X=x=>(x+36)*3.38,Z=z=>(z+52)*4+56;
-  const zones=[[-33,32.8,'A','#304844'],[32.8,92.8,'B','#2c4050'],[92.8,156,'C','#694426']];
+  const X=x=>(x+36)*2.1,Z=z=>(z+52)*4+56;
+  const zones=[[-33,32.8,'A','#304844'],[32.8,152.8,'B','#2c4050'],[152.8,279.2,'C','#694426']];
   g.fillStyle='#0e191d';g.fillRect(0,0,672,368);
   for(const [a,b,letter,tint] of zones){
-    g.fillStyle=tint;g.fillRect(X(a),Z(-49),3.38*(b-a),288);
+    g.fillStyle=tint;g.fillRect(X(a),Z(-49),2.1*(b-a),288);
   }
   g.strokeStyle='#aecdc31c';g.lineWidth=1;
-  for(let x=-30;x<=128;x+=10){g.beginPath();g.moveTo(X(x),Z(-49));g.lineTo(X(x),356);g.stroke()}
+  for(let x=-30;x<=256;x+=10){g.beginPath();g.moveTo(X(x),Z(-49));g.lineTo(X(x),356);g.stroke()}
   for(let z=-45;z<23;z+=10){g.beginPath();g.moveTo(12,Z(z));g.lineTo(660,Z(z));g.stroke()}
   // Project actual collision footprints once. Overhead decks get a separate colour.
   for(const s of solids){
@@ -59473,13 +59549,13 @@ function createMiniMap(solids,camera,patrol){
     g.fillStyle=s.surface==='deck'||s.surface==='step'?'#92b6cd':'#87928a';
     g.beginPath();for(const p of s.hull)g.lineTo(X(p.x),Z(p.z));g.closePath();g.fill();
   }
-  g.strokeStyle='#dee6d4';g.lineWidth=4;g.strokeRect(X(-33),Z(-49),X(156)-X(-33),288);
-  g.fillStyle='#226077';g.fillRect(X(133),Z(-49),X(156)-X(133),288);
+  g.strokeStyle='#dee6d4';g.lineWidth=4;g.strokeRect(X(-33),Z(-49),X(279.2)-X(-33),288);
+  g.fillStyle='#226077';g.fillRect(X(256.2),Z(-49),X(279.2)-X(256.2),288);
   g.fillStyle='#e1bb84';
-  for(const z of [-25,-1])g.fillRect(X(133),Z(z-2),X(145)-X(133),16);
+  for(const z of [-25,-1])g.fillRect(X(256.2),Z(z-2),X(268.2)-X(256.2),16);
   g.fillStyle='#ffdb54';
-  for(const z of [-27,-23,-3,1])g.fillRect(X(141.5)-4,Z(z)-3,8,6);
-  for(const x of [32.8,92.8]){
+  for(const z of [-27,-23,-3,1])g.fillRect(X(264.7)-4,Z(z)-3,8,6);
+  for(const x of [32.8,152.8]){
     for(const [a,b] of [[-49,-43],[-37,-19],[-13,5],[11,23]]){
       g.fillStyle='#e8e9d6';g.fillRect(X(x)-2,Z(a),4,(b-a)*4);
     }
@@ -59490,9 +59566,9 @@ function createMiniMap(solids,camera,patrol){
   }
   g.strokeStyle='#7affda';g.lineWidth=4;g.setLineDash([6,5]);
   g.beginPath();g.moveTo(X(75),Z(-25));g.lineTo(X(105.56),Z(-25));g.stroke();g.setLineDash([]);
-  g.fillStyle='#12343ae8';g.fillRect(X(60),Z(-43.58),36*3.38,60);
+  g.fillStyle='#12343ae8';g.fillRect(X(60),Z(-43.58),36*2.1,60);
   g.strokeStyle='#7affda';g.lineWidth=3;
-  g.strokeRect(X(60),Z(-43.58),36*3.38,60);
+  g.strokeRect(X(60),Z(-43.58),36*2.1,60);
   g.beginPath();g.moveTo(X(87),Z(-32));g.lineTo(X(87),Z(-25));g.stroke();
   g.fillStyle='#a6fff3';g.font='bold 21px monospace';g.fillText('OFFICE',X(78)-38,Z(-36)+5);
   for(const x of [75,105.56]){
@@ -59514,10 +59590,10 @@ function createMiniMap(solids,camera,patrol){
     zones.forEach(([a,b,letter,tint],i)=>{
       const selected=pos.x>=a&&pos.x<b;
       ctx.fillStyle=selected?'#ffe09a':i===2?'#ffac54':tint;
-      ctx.fillRect(X(a),6,3.38*(b-a)-2,52);
+      ctx.fillRect(X(a),6,2.1*(b-a)-2,52);
       ctx.fillStyle=selected||i===2?'#18211f':'#e0ede9';
-      ctx.font='bold 37px sans-serif';
-      ctx.fillText(letter+' '+(names[lang]||names.en)[i],X((a+b)/2),33,3.38*(b-a)-13);
+      ctx.font='bold 31px sans-serif';
+      ctx.fillText(letter+' '+(names[lang]||names.en)[i],X((a+b)/2),33,2.1*(b-a)-13);
     });
     for(const goal of patrol.markers){
       ctx.save();ctx.translate(X(goal.x),Z(goal.z));ctx.rotate(Math.PI/4);
@@ -59547,7 +59623,7 @@ function createPatrol(T,scene,range,camera){
   function joint(parent,x,y,z){
     const o=new T.Object3D();parent.add(o);o.position.set(x,y,z);return o;
   }
-  const routes=patrolBlocks.concat([-37,-13,11].flatMap(z=>[[101,z],[119,z]]))
+  const routes=patrolBlocks.concat([-37,-13,11].flatMap(z=>[101,119,163,182,201,220,239].map(x=>[x,z])))
     .map(([x,z])=>[[x-7,z-8],[x+7,z-8],[x+7,z+8],[x-7,z+8]]);
   // Cache walkable detours around each block. Reject paths near walls or stairs.
   const sample=new T.Vector3();
@@ -59767,7 +59843,7 @@ function createPatrol(T,scene,range,camera){
     if(!choices.length)return false;
     sphere.radius=1.75;
     const near=choices.filter(p=>p.d<=(first?38:64));
-    const pool=near.length?near:choices;
+    const pool=first?choices:near.length?near:choices;
     const pick=pool[Math.floor(Math.random()*pool.length)];
     b.role=null;
     b.dir=Math.random()<.5?-1:1;
@@ -60026,7 +60102,7 @@ let splash=()=>{},wetData;
 const seaRings=new Float32Array(16*4);
 let nextRipple=0;
 function puddle(x,z){
-  if(x>=133||z< -49||baseHeight(x,z)<0)return false;
+  if(x>=256.2||z< -49||baseHeight(x,z)<0)return false;
   if(!graphicsHigh)return lowPools.some(([a,b,w,h])=>((x-a)/w)**2+((z-b)/h)**2<1);
   if(!wetData)return false;
   const read=k=>wetData[4*((Math.floor(z*k*512)&511)*512+(Math.floor(x*k*512)&511))];
@@ -60392,7 +60468,7 @@ function createDetail(T,renderer,scene,camera,range){
         vec4 v=invProj*vec4(tex*2.-1.,1.,1.);
         vec3 dir=mat3(viewWorld)*normalize(v.xyz);
         vec3 world=viewWorld[3].xyz+dir*z*length(v.xyz)/abs(v.z);
-        if(abs(world.y)<.048&&z>1.&&world.x<133.&&world.z>=-49.&&viewWorld[3].y>0.){
+        if(abs(world.y)<.048&&z>1.&&world.x<256.2&&world.z>=-49.&&viewWorld[3].y>0.){
           vec2 st=world.xz;
           float coverage=texture2D(grime,st*.041).r*.64+texture2D(grime,st*.155).r*.26+texture2D(grime,st*.7).r*.1;
           float wet=smoothstep(.49,.56,coverage);
@@ -61145,8 +61221,8 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     grenade?.reset();ballistics?.reset();dust?.reset();
     controls?.reset();
     if(mode==='patrol' && camera){
-      camera.position.set(35.5,1.75,-18.5);
-      camera.rotation.y=-Math.PI/2;
+      camera.position.set(109.8,1.75,-18.5);
+      camera.rotation.y=0;
     }
     weapons?.show(true);
     range?.rescue.enable(mode==='patrol');
@@ -61348,7 +61424,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         range.rescue.depart(camera,round.bySea,movieTime);
         if(movieTime>=(round.bySea?4:4.45))finishRound();
       }
-      range.focus(Math.min(graphicsHigh?136:100,Math.max(0,camera.position.x)));
+      range.focus(Math.min(graphicsHigh?264:251,Math.max(0,camera.position.x)));
       range.update(dt);
       audio.rotor((state==='playing'||state==='departing')&&round.mode==='patrol'&&!document.hidden
         ?Math.hypot(camera.position.x-helipad.x,camera.position.y-helipad.y-2,camera.position.z-helipad.z):Infinity);

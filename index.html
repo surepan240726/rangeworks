@@ -55169,6 +55169,7 @@ const collisionModule = (() => {
       const near = Math.floor(zMin/CELL), far = Math.floor(zMax/CELL);
       const candidates = new Set();
       function include(shape) {
+        if(shape.disabled)return;
         if (shape.xMax >= xMin && shape.xMin <= xMax && shape.zMax >= zMin && shape.zMin <= zMax) candidates.add(shape);
       }
       if ((right-left+1)*(far-near+1) > buckets.size) {
@@ -55250,6 +55251,11 @@ const collisionModule = (() => {
         dz = (1-hit.t) * (dz - inward*hit.nz);
       }
 
+      // The offshore limit only affects players. Projectiles pass through.
+      if(position.x>133){
+        position.x=Math.min(156,position.x);
+        position.z=Math.min(22.73,Math.max(-48.73,position.z));
+      }
       const water=inSea(position.x,position.z);
       if(wet&&!water&&feet<-.12 && Math.abs(position.x-141.5)<.72){
         const center=position.z<-13?-25:-1;
@@ -55366,6 +55372,7 @@ function baseHeight(x,z,y=0){
   if(inSea(x,z))return -1.18;
   return x>=75&&x<=105.56&&Math.abs(z+25)<=3.7?-3.36:0;
 }
+const rescueBuoy={x:154,z:-13,y:-1.18};
 const helipad={x:66,z:-13,y:5.88,r:3.65};
 const patrolBlocks=[-37,-13,11].flatMap(z=>[45,64,83].map(x=>[x,z]));
 // scene.js
@@ -56152,14 +56159,10 @@ const sceneModule = (() => {
     const seaLevel=-1.18, portInk='#263945',portGold='#ffb43e';
     for(const z of [-49,23])box(131,2,z,4.4,4,.65,'#6d7e7f');
     box(132.45,-.82,-13,1.12,1.58,72,'#55656b');
-    // Solid quay skirts and floating safety booms surround the swimming basin.
+    // Quay skirts, crane foundations and ladders remain solid.
     function marine(x,y,z,w,h,d,c){
       part('box',x,y,z,w,h,d,c,0,0,0,false,'marine');
     }
-    for(const z of [-49,23])marine(144.5,-1,z,23.5,1.15,.68,portInk);
-    marine(156,-1,-13,.68,1.15,72,portInk);
-    for(let z=-49;z<=23;z+=3)marine(156,-.64,z,.82,.53,.87,portGold);
-    for(const z of [-49,23])for(let x=135;x<156;x+=3)marine(x,-.64,z,.87,.53,.82,portGold);
     for(const z of [-36,10])box(137,-.82,z,6.99,2.69,9.99,'#525e65');
     function seaFence(x,z,length,alongZ){
       marine(x,-.81,z,alongZ?.17:length,1.62,alongZ?length:.17,portInk);
@@ -56440,7 +56443,7 @@ const sceneModule = (() => {
       renderer.setClearAlpha(alpha);renderer.setRenderTarget(null);
     }
     const seaShader=new THREE.ShaderMaterial({
-      uniforms:{clock:{value:0},detail:{value:0},mirror:{value:mirror.texture},projection:{value:projection}},
+      uniforms:{ripples:{value:seaRings},clock:{value:0},detail:{value:0},mirror:{value:mirror.texture},projection:{value:projection}},
       vertexShader:`
         uniform float clock,detail;
         varying vec3 p;
@@ -56456,6 +56459,7 @@ const sceneModule = (() => {
       fragmentShader:`
         varying vec3 p;
         uniform float clock,detail;
+        uniform vec4 ripples[16];
         uniform sampler2D mirror;
         uniform mat4 projection;
         float hash(vec2 q){
@@ -56572,6 +56576,32 @@ const sceneModule = (() => {
           tint=mix(tint,vec3(.65,.76,.83),smoothstep(38.,150.,dist));
           gl_FragColor=vec4(tint,1.);
           }
+          // Use the displaced ocean's own coordinates so crests cannot clip the rings.
+          float foamAlpha=0.;
+          float footprint=min(.12,length(fwidth(p.xz))*.55);
+          for(int i=0;i<16;i++){
+            vec4 hit=ripples[i];
+            if(hit.w<=0.) continue;
+            vec2 delta=p.xz-hit.xy;
+            float size=.65+.64*hit.w;
+            if(max(abs(delta.x),abs(delta.y))>max(size+.4,hit.w*1.2)) continue;
+            float d=length(delta);
+            float age=hit.z;
+            float f=max(0.,1.-age/(.55+.17*hit.w));
+            float g=max(0.,1.-age/(.79+.17*hit.w));
+            float width=.026+.012*hit.w;
+            float ring=abs(d-size*(1.-f*f));
+            float echo=abs(d-size*.76*(1.-g*g));
+            float a=f*(1.-smoothstep(.004,width+footprint,ring));
+            float b=g*(1.-smoothstep(.003,width+footprint,echo));
+            foamAlpha=max(foamAlpha,(a*.58+b*.33)*width/(width+.45*footprint));
+            if(hit.w>4.){
+              float life=max(0.,1.-age/.57);
+              float front=abs(d-(5.5-5.1*life*life));
+              foamAlpha=max(foamAlpha,life*(1.-smoothstep(.04,.23+footprint,front)));
+            }
+          }
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.90,.99),min(.82,foamAlpha));
           #include <colorspace_fragment>
         }`
     });
@@ -56581,8 +56611,138 @@ const sceneModule = (() => {
       seaShader.uniforms.detail.value=high?1:0;
       for(const {reflection,outfit} of fleet){reflection.visible=true;outfit(high)}
     }
+    // Rescue assets live outside the terrain batches so both quality modes share
+    // the same silhouette. Only the spinning, rocking and blinking parts move.
+    function buildRescue(T){
+      const group=new T.Group(),air=new T.Group(),main=new T.Group(),tail=new T.Group(),float=new T.Group();
+      group.visible=false;root.add(group);group.add(air,float);air.add(main,tail);
+      air.position.set(helipad.x,helipad.y,helipad.z-.62);
+      const ink=0x1b292c,olive=0x485b50,pale=0xdedcc9,signal=0xffb125,glass=0x1d4555;
+      const shell=new T.MeshStandardMaterial({vertexColors:true,roughness:.53,metalness:.26,flatShading:true,side:T.DoubleSide});
+      const polished=new T.MeshStandardMaterial({vertexColors:true,roughness:.12,metalness:.63,side:T.DoubleSide});
+      const lit=new T.MeshBasicMaterial({vertexColors:true});
+      const batches=new Map(),box=new T.BoxGeometry(),ball=new T.SphereGeometry(1,16,10),rod=new T.CylinderGeometry(1,1,1,10);
+      const q=new T.Quaternion(),v=new T.Vector3(),up=new T.Vector3(0,1,0),rgb=new T.Color();
+      function part(g,geo,x,y,z,w,h,d,tint,rotation,mat=shell){
+        if(!batches.has(g))batches.set(g,new Map());
+        const cache=batches.get(g);
+        if(!cache.has(mat))cache.set(mat,{xyz:[],colors:[]});
+        const {xyz,colors}=cache.get(mat),pos=geo.attributes.position;
+        rgb.set(tint);
+        for(let i=0;i<(geo.index?.count||pos.count);i++){
+          v.fromBufferAttribute(pos,geo.index?geo.index.getX(i):i);
+          v.set(v.x*w,v.y*h,v.z*d);if(rotation)v.applyQuaternion(rotation);
+          xyz.push(v.x+x,v.y+y,v.z+z);colors.push(rgb.r,rgb.g,rgb.b);
+        }
+      }
+      function beam(g,a,b,r,color,mat){
+        const dir=new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a));
+        const length=dir.length();
+        part(g,rod,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,length,r,color,q.setFromUnitVectors(up,dir.normalize()),mat);
+      }
+      function slab(x,y,z,w,h,d,color,tilt=0,mat){
+        part(air,box,x,y,z,w,h,d,color,q.setFromEuler(new T.Euler(tilt,0,0)),mat);
+      }
+      // Glazed nose, cabin and a tapered tail boom with stabilisers.
+      part(air,ball,0,1.39,-1.22,.99,.94,1.48,olive);
+      part(air,ball,0,1.64,-1.36,.94,.78,1.37,glass,null,polished);
+      beam(air,[0,1.45,-2.73],[0,2.32,-2.06],.042,ink);
+      beam(air,[0,2.32,-2.06],[0,2.45,-1.16],.042,ink);
+      slab(0,1.36,.05,1.93,1.81,2.65,olive);
+      slab(0,.55,-.21,1.76,.36,2.68,ink);
+      slab(0,2.31,-.3,1.92,.14,2.74,olive);
+      part(air,ball,0,1.43,1.04,.96,.85,1.11,olive);
+      part(air,new T.CylinderGeometry(.115,.435,1,12),0,1.76,2.89,1,3.32,1,olive,q.setFromEuler(new T.Euler(1.43,0,0)));
+      slab(0,2.34,4.22,.135,1.57,.5,olive,.28);
+      slab(0,3.01,4.4,.15,.2,.52,signal,.28);
+      slab(0,1.89,3.73,2.24,.095,.52,olive);
+      for(const s of [-1,1]){
+        slab(.966*s,1.43,.07,.045,1.54,1.63,ink);
+        slab(.993*s,1.42,.07,.045,1.47,1.54,olive);
+        slab(1.019*s,1.74,.05,.024,.66,1.31,glass,0,polished);
+        slab(1.03*s,1.74,.06,.035,.68,.055,ink);
+        slab(.971*s,1.72,-1.05,.04,.72,.5,glass,0,polished);
+        slab(1.03*s,1.29,.61,.055,.045,.21,pale);
+        slab(1.019*s,.865,.075,.029,.17,1.52,signal);
+        slab(.975*s,.865,-1.024,.024,.17,.55,signal);
+        slab(1.024*s,.865,.08,.032,.46,.17,signal);
+        beam(air,[s*.75,.71,.96],[s*1.08,.079,.96],.061,ink);
+        beam(air,[s*.75,.71,-1.1],[s*1.08,.079,-1.1],.061,ink);
+        beam(air,[s*1.08,.079,1.65],[s*1.08,.079,-1.83],.073,ink);
+        beam(air,[s*1.08,.079,-1.83],[s*1.08,.295,-2.28],.073,ink);
+        beam(air,[s*.49,2.39,-.89],[s*.49,2.39,1.17],.305,olive);
+        beam(air,[s*.49,2.39,.94],[s*.49,2.44,1.46],.202,ink);
+        beam(air,[s*.49,2.39,-.9],[s*.49,2.39,-.92],.238,ink);
+        for(let j=0;j<5;j++)slab(.979*s,1.78-j*.092,1.14,.046,.045,.34,ink);
+        part(air,ball,1.075*s,1.97,3.73,.076,.062,.083,s<0?0xff2020:0x30ff85,null,lit);
+      }
+      part(air,rod,0,2.76,-.19,.126,.91,.126,ink);
+      part(air,rod,0,3.14,-.19,.32,.12,.32,ink);
+      main.position.set(0,3.17,-.19);tail.position.set(-.19,2.36,4.24);
+      for(let i=0;i<4;i++){
+        const a=i*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+        q.setFromAxisAngle(up,a);
+        part(main,box,c*2.21,0,-s*2.21,4.34,.043,.205,ink,q);
+        part(main,box,c*4.23,.001,-s*4.23,.27,.046,.211,signal,q);
+        q.setFromAxisAngle(new T.Vector3(1,0,0),a);
+        part(tail,box,0,c*.33,s*.33,.054,.67,.089,ink,q);
+        part(tail,box,0,c*.626,s*.626,.057,.079,.094,pale,q);
+      }
+      const beacon=new T.Mesh(new T.SphereGeometry(.093,10,6),new T.MeshBasicMaterial({color:0xff2520}));
+      beacon.position.set(0,3.157,4.4);air.add(beacon);
+      const {x,z}=rescueBuoy;
+      // A striped rescue float on a line from the freighter's port davit.
+      part(float,new T.TorusGeometry(.59,.144,10,48),0,0,0,1,1,1,0xff5210,q.setFromEuler(new T.Euler(Math.PI/2,0,0)));
+      for(let i=0;i<4;i++){
+        q.setFromEuler(new T.Euler(Math.PI/2,0,i*Math.PI/2-.18));
+        part(float,new T.TorusGeometry(.59,.15,10,6,.36),0,0,0,1,1,1,0xfff9d9,q,lit);
+      }
+      const davit=new T.Group();group.add(davit);
+      beam(davit,[160,3.8,z],[160,6.15,z],.145,signal);
+      beam(davit,[160,5.96,z],[158.5,5.96,z],.118,signal);
+      beam(davit,[160,4.65,z],[158.62,5.96,z],.07,ink);
+      part(davit,ball,158.5,5.96,z,.19,.19,.12,ink);
+      const anchor=new T.Vector3(158.5,5.93,z),end=new T.Vector3();
+      const line=new T.Mesh(rod,new T.MeshStandardMaterial({color:0xffca62}));group.add(line);
+      for(const [g,cache] of batches)for(const [mat,b] of cache){
+        const geo=new T.BufferGeometry();
+        geo.setAttribute('position',new T.Float32BufferAttribute(b.xyz,3));
+        geo.setAttribute('color',new T.Float32BufferAttribute(b.colors,3));
+        geo.computeVertexNormals();
+        const mesh=new T.Mesh(geo,mat);mesh.castShadow=mesh.receiveShadow=g===air;g.add(mesh);
+      }
+      batches.clear();
+      const solids=[];
+      function solid(y,z,w,h,d){
+        const m=new T.Matrix4().makeScale(w,h,d);
+        m.setPosition(air.position.x,air.position.y+y,air.position.z+z);
+        collision.add(box,m,'aircraft');
+        const s=collision.shapes.at(-1);s.disabled=true;solids.push(s);
+      }
+      solid(1.3,.12,1.94,1.98,2.98);solid(1.41,-1.88,1.58,1.52,1.25);
+      solid(1.75,2.91,.46,.54,2.82);solid(2.34,4.22,.24,1.56,.48);
+      return {
+        enable(value){group.visible=value;for(const s of solids)s.disabled=!value},
+        tick(t,high){
+          if(!group.visible)return;
+          main.rotation.y=t*18.8;tail.rotation.x=-t*43.2;
+          beacon.visible=t%.92<.135;
+          const a=x*.39+z*.23-.94*t,b=x*.17-z*.68-1.17*t;
+          const wave=.073*Math.sin(x*.73+t)+.044*Math.sin(z*1.1+x*.33-t*1.3)
+            +high*(.102*Math.sin(a)+.06*Math.sin(b)+.023*Math.sin(2*a+b));
+          float.position.set(x,seaLevel+.074+wave,z);
+          float.rotation.set(.085*Math.sin(1.42*t),0,.095*Math.sin(t*.92));
+          end.set(.59,0,0).applyQuaternion(float.quaternion).add(float.position);
+          line.position.lerpVectors(anchor,end,.5);
+          line.scale.set(.031,anchor.distanceTo(end),.031);
+          line.quaternion.setFromUnitVectors(up,end.sub(anchor).normalize());
+        }
+      };
+    }
+    const rescue=buildRescue(THREE);
     function portUpdate(dt){
       const t=seaShader.uniforms.clock.value+=dt;
+      rescue.tick(t,seaShader.uniforms.detail.value);
       fleet.forEach(({ship,reflection},i)=>{
         ship.position.y=seaLevel+(i?.087:.042)*Math.sin(t*1.12+i);
         ship.rotation.z=(i?.036:.005)*Math.sin(t*1.45+i);
@@ -56952,7 +57112,7 @@ const sceneModule = (() => {
   }
     let elapsed=0;
     return {
-      updateBoard,reflectSea,portQuality,selectWorld,
+      updateBoard,reflectSea,portQuality,selectWorld,rescue,
       movePlayer: collision.move,
       lightRig:{sky,sunlight,hemi},
       solids:collision.shapes,blocked:collision.blocked,
@@ -56985,28 +57145,31 @@ const localeModule = (() => {
   const fallback = 'zh-CN';
   const dictionaries = {
     'zh-CN': {
+      tabletTitle:"训练平板",tabletHint:"限时挑战和反应训练在 A 区起点右侧桌上的平板里。",
       termUse:"使用终端",termOnline:"系统在线",termModule:"检测到图形模块",termTitle:"开发者终端",termStandard:"标准画质",termExperimental:"实验性画质",termExit:"退出终端",termLoad:"正在加载图形模块",termGranted:"已解锁",
       navigation:'主导航', boardTime:'时间', desktopControls:'键鼠操作', touchControls:'触屏操作',
       title:'RangeWorks · 战术靶场', description:'RangeWorks 是一座程序化建模的 3D 靶场，支持键鼠和触屏游玩。',
       language:'语言', range:'靶场', modes:'训练模式', help:'操作指南', settings:'设置', mute:'静音', unmute:'开启声音', fullscreen:'全屏', exitFullscreen:'退出全屏', fullscreenUnsupported:'当前浏览器不支持全屏',
       viewport:'3D 靶场', canvas:'3D 射击区，点击进入训练', direction:'朝向', stats:'回合统计', score:'得分', accuracy:'命中率', timeLeft:'剩余时间', ammoLeft:'剩余弹数', reactionTargets:'反应靶', combo:'连击倍率',
-      moveStick:'移动摇杆', reload:'换弹', mapName:'小地图', quality:'画质',lowDetail:'低模',highDetail:'高画质 · 写实', crouch:'下蹲', sprint:'跑步', slide:'滑铲', runButton:'摇杆旁跑步键切换', howSlide:'跑步时按下蹲', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
+      moveStick:'移动摇杆', reload:'换弹', mapName:'小地图', quality:'画质',lowDetail:'低模',highDetail:'高画质 · 写实', crouch:'下蹲', sprint:'跑步', slide:'滑铲', runButton:'摇杆旁跑步键切换', howSlide:'跑步时下蹲，再按取消或跳起借势前冲', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
       weapon0:'战术手枪', weapon1:'突击步枪', weapon2:'狙击步枪', move:'移动', shoot:'射击', leftClick:'左键射击', rightClick:'右键瞄准', alpine:'高山靶场', close:'关闭',
-      modeFree:'自由训练', modePatrol:'夺芯撤离', patrolDesc:'100 秒内击倒金标人机，靠近拾取 3 枚芯片，再上楼到停机坪撤离。', huntBot:'击倒金标', scanBots:'转身搜寻目标', collectChip:'拾取芯片', evacuate:'高台撤离', extracted:'撤离成功', failed:'撤离失败', chipCount:'回收芯片', modeTimed:'限时挑战', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
+      modeFree:'自由训练', modePatrol:'撤离', patrolDesc:'100 秒内击败金标目标，拾取密钥，从直升机或货轮撤离。', huntBot:'击败目标', scanBots:'转身寻找目标', takeKey:'拾取密钥', evacuate:'直升机撤离', lifebuoy:'货轮救生圈', extracted:'撤离成功', failed:'撤离失败', keyLabel:'密钥', modeTimed:'限时挑战', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
       chooseMode:'选择训练模式', rangeSettings:'靶场设置', volume:'音效音量', sensitivity:'视角灵敏度', done:'完成',
       turnView:'转动视角', touchMove:'左侧摇杆', touchLook:'滑动右侧画面', fireButton:'按住开火键并拖动视角', touchAim:'轻点准星键', touchReload:'环形箭头键', touchWeapons:'底部武器栏', mouseMove:'移动鼠标', mouseFire:'鼠标左键', mouseAim:'单击鼠标右键切换', pauseTraining:'暂停训练',
       results:'训练结算', totalScore:'总得分', bullseyes:'靶心命中', averageReaction:'平均反应时间', times:'次', grade:'综合评级', restart:'再来一局', changeMode:'切换模式', paused:'训练已暂停', resume:'继续训练', finish:'结束训练', bullseye:'靶心',
       standby:'靶场待命', active:'训练进行中', pausedStatus:'训练暂停', complete:'训练结束', fatal:'无法启动 3D 画面。请检查浏览器的 WebGL 2 或硬件加速设置，然后刷新页面。', notReady:'3D 未就绪'
     },
     en: {
+      tabletTitle:"Training tablet",tabletHint:"Find Time Attack and Reaction on the tablet on the right-hand bench at the Zone A spawn.",
       termUse:"Use terminal",termOnline:"System online",termModule:"Graphics module detected",termTitle:"Developer terminal",termStandard:"Standard graphics",termExperimental:"Experimental graphics",termExit:"Exit terminal",termLoad:"Loading graphics module",termGranted:"Unlocked",
       navigation:'Main navigation', boardTime:'Time', desktopControls:'Keyboard and mouse', touchControls:'Touch controls',
-      title:'RangeWorks · Tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', quality:'Graphics',lowDetail:'Low poly',highDetail:'High · Realistic', crouch:'Crouch', sprint:'Sprint', slide:'Slide', runButton:'Tap run by the stick', howSlide:'Crouch while sprinting', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Chip run', patrolDesc:'100s to down marked bots, collect 3 chips and reach the rooftop helipad.', huntBot:'Down bot', scanBots:'Turn to scan', collectChip:'Grab chip', evacuate:'Helipad', extracted:'Extracted', failed:'Extraction failed', chipCount:'Chips', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Click right mouse button to toggle', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
+      title:'RangeWorks · Tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', quality:'Graphics',lowDetail:'Low poly',highDetail:'High · Realistic', crouch:'Crouch', sprint:'Sprint', slide:'Slide', runButton:'Tap run by the stick', howSlide:'Crouch while sprinting. Crouch again to cancel or jump to carry momentum.', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Extraction', patrolDesc:'Defeat the marked target, collect the key and escape by helicopter or cargo ship within 100 seconds.', huntBot:'Defeat target', scanBots:'Turn to locate target', takeKey:'Take key', evacuate:'Helicopter', lifebuoy:'Lifebuoy', extracted:'Extracted', failed:'Extraction failed', keyLabel:'Key', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Click right mouse button to toggle', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
     },
     ru: {
+      tabletTitle:"Учебный планшет",tabletHint:"Режимы на время и на реакцию доступны на планшете на столе справа от точки старта в зоне A.",
       termUse:"Использовать терминал",termOnline:"Система в сети",termModule:"Графический модуль найден",termTitle:"Терминал разработчика",termStandard:"Обычная графика",termExperimental:"Экспериментальная графика",termExit:"Выйти",termLoad:"Загрузка графического модуля",termGranted:"Разблокировано",
       navigation:'Главное меню', boardTime:'Время', desktopControls:'Клавиатура и мышь', touchControls:'Сенсорное управление',
-      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', quality:'Графика',lowDetail:'Низкополигональная',highDetail:'Высокая', crouch:'Присесть', sprint:'Бег', slide:'Подкат', runButton:'Кнопка у джойстика', howSlide:'Присесть на бегу', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', patrolDesc:'За 100 с сбейте отмеченных роботов, соберите 3 чипа и дойдите до площадки на крыше.', huntBot:'Сбейте бота', scanBots:'Осмотритесь', collectChip:'Взять чип', evacuate:'На крышу', extracted:'Успех', failed:'Неудача', chipCount:'Чипы', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Нажмите ПКМ для переключения', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
+      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', quality:'Графика',lowDetail:'Низкополигональная',highDetail:'Высокая', crouch:'Присесть', sprint:'Бег', slide:'Подкат', runButton:'Кнопка у джойстика', howSlide:'Присесть на бегу. Ещё раз — отмена, прыжок — рывок по инерции.', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', patrolDesc:'За 100 с устраните отмеченную цель, заберите ключ и эвакуируйтесь на вертолёте или грузовом судне.', huntBot:'Устранить цель', scanBots:'Осмотритесь', takeKey:'Взять ключ', evacuate:'Вертолёт', lifebuoy:'Спаскруг', extracted:'Успех', failed:'Неудача', keyLabel:'Ключ', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Нажмите ПКМ для переключения', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
     }
   };
   let current = 'en';
@@ -57732,15 +57895,19 @@ const weaponsModule = (() => {
     const eye=new T.PerspectiveCamera(12,1,.035,430),size=new T.Vector2();
     const target=new T.WebGLRenderTarget(1,1);
     const uniforms={image:{value:target.texture},power:{value:0},span:{value:0}};
-    const glass=new T.Mesh(new T.CircleGeometry(1,64),new T.ShaderMaterial({
+    const roundLens=new T.CircleGeometry(1,64),facetLens=new T.CircleGeometry(1,8,Math.PI/8);
+    uniforms.faceted={value:0};
+    const glass=new T.Mesh(roundLens,new T.ShaderMaterial({
       uniforms,transparent:true,depthWrite:false,
       vertexShader:`varying vec2 local;varying vec4 clip;
         void main(){local=position.xy;clip=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clip;}`,
       fragmentShader:`varying vec2 local;varying vec4 clip;
-        uniform mat4 projectionMatrix; uniform sampler2D image;uniform float power,span;
+        uniform mat4 projectionMatrix; uniform sampler2D image;uniform float power,span,faceted;
         float line(float x,float w,float aa){return 1.-smoothstep(w,w+aa,abs(x));}
         void main(){
-          float r=length(local);
+          vec2 v=abs(local);
+          float edge=max(max(v.x,v.y),.70710678*(v.x+v.y))/.92387953;
+          float r=mix(length(local),edge,faceted);
           vec2 q=clip.xy/clip.w*vec2(projectionMatrix[1][1]/projectionMatrix[0][0],1.)/span;
           float aa=max(fwidth(q.x),.001);
           vec3 c=texture2D(image,.5+.5*q*(1.+.014*r*r)).rgb;
@@ -57818,6 +57985,8 @@ const weaponsModule = (() => {
       glass.visible=false;
       camera.userData.aimScale=1;
       if(!current||adsAmount<.88||switching>.05)return;
+      glass.geometry=graphicsHigh?roundLens:facetLens;
+      uniforms.faceted.value=graphicsHigh?0:1;
       const sniper=current===2,mag=sniper?5:2;
       const radius=sniper?.029:.037;
       glass.position.set(0,designs[current].sightY,sniper?.237:.089);
@@ -58227,12 +58396,51 @@ const audioModule = (() => {
       s.onended=()=>{s.disconnect();filter.disconnect();gain.disconnect();};
     }
     function ready(){return context && context.state==='running' && volume>0;}
+    // Two seconds of seamless modulated turbine and blade slap, routed through master volume.
+    let engine,engineGain,rotorBuffer;
+    function rotor(distance){
+      const intensity=ready()&&distance<52?(1-distance/52)**2:0;
+      if(!intensity){
+        if(engine){
+          const old=engine,amp=engineGain;
+          amp.gain.setTargetAtTime(0,context.currentTime,.025);
+          old.stop(context.currentTime+.12);
+          old.onended=()=>{old.disconnect();amp.disconnect()};engine=null;
+        }
+        return;
+      }
+      if(!engine){
+        if(!rotorBuffer){
+          rotorBuffer=context.createBuffer(1,context.sampleRate*2,context.sampleRate);
+          const data=rotorBuffer.getChannelData(0);let wind=0;
+          for(let i=0;i<data.length;i++){
+            const a=i*Math.PI*4/data.length,beat=(.5+.5*Math.cos(12*a))**3;
+            wind=.94*wind+.06*(Math.random()*2-1);
+            data[i]=(.06+.12*beat)*Math.sin(66*a)+(.36+1.36*beat)*wind+.017*Math.sin(327*a+.7*Math.sin(6*a))+.024*Math.sin(132*a);
+          }
+        }
+        engineGain=context.createGain();engineGain.gain.value=0;engineGain.connect(output);
+        engine=context.createBufferSource();engine.buffer=rotorBuffer;engine.loop=true;
+        engine.connect(engineGain);engine.start();
+      }
+      engineGain.gain.setTargetAtTime(intensity,context.currentTime,.08);
+    }
     return {
-      unlock,setVolume,
-      slide(metal){
+      unlock,setVolume,rotor,
+      slide(material,first){
         if(!ready())return;
-        tone(0,.18,105,40,.13,'triangle');
-        for(let i=0;i<4;i++)rustle(.095*i,.27,(metal?2300:1200)-160*i,.7,.145-.027*i);
+        if(first)tone(0,.18,105,40,.13,'triangle');
+        if(material==='water'){
+          rustle(0,.18,1800,.65,.22);
+          for(let i=0;i<3;i++)tone(.026*i,.06,360+Math.random()*240,960,.024);
+        }else if(material==='metal'){
+          rustle(0,.14,3150,1.2,.17);
+          tone(0,.2,806,680,.037);
+          tone(.025,.13,1540,1480,.02);
+        }else{
+          rustle(0,.16,material==='sand'?820:1500,.7,.14);
+          if(material==='sand')rustle(.04,.1,3360,.65,.075);
+        }
       },
       footstep(metal,crouched,running,landing=false){
         if(!ready())return;
@@ -58377,7 +58585,7 @@ const controlsModule = (() => {
     let stride=0;
     function clearInput() {
       motionVelocity.set(0,0,0);stride=0;
-      shiftKeys.clear();setRun(false);endSlide();
+      shiftKeys.clear();setRun(false);endSlide();carry=0;
       keys.clear();
       clearStick();
       lookPointer = null;
@@ -58399,6 +58607,15 @@ const controlsModule = (() => {
     const shiftKeys=new Set();
     const WALK=6.75, RUN=10.8, CROUCH=3.375, SLIDE_DURATION=.76;
     let autoStand=false,runToggle=false,slideLeft=0,slideX=0,slideZ=0;
+    let carry=0,slidePulse=0;
+    function slideContact(first){
+      const {x,y,z}=camera.position;
+      const wet=Math.abs(y-body.eye)<.06&&puddle(x,z);
+      const metal=body.surface==='deck'||body.surface==='step';
+      const sandy=x<33&&!(Math.abs(x)<19&&z>6.5);
+      callbacks.onSlide(wet?'water':metal?'metal':sandy?'sand':'stone',first);
+      slidePulse=.105;
+    }
     function running(){return !body.swimming&&!body.crouched && (runToggle||shiftKeys.size>0)}
     function setRun(value){
       runToggle=value;
@@ -58422,13 +58639,15 @@ const controlsModule = (() => {
         slideX=motionVelocity.x/pace;slideZ=motionVelocity.z/pace;
         slideLeft=SLIDE_DURATION;stride=0;
         crouchButton.classList.add('sliding');
-        callbacks.onSlide(body.surface==='deck'||body.surface==='step');
+        slideContact(true);
       }
       if(!slideLeft)setRun(false);
       setCrouch(true);
     }
     function jump(){
       if(!enabled || !body.grounded) return;
+      // A slide jump keeps its entry direction, with faster takeoff early in the slide.
+      carry=slideLeft>0?RUN+Math.min(RUN,Math.hypot(motionVelocity.x,motionVelocity.z))*.29:0;
       endSlide();
       body.grounded=false;
       body.vy=7.86;
@@ -58543,7 +58762,7 @@ const controlsModule = (() => {
     window.addEventListener('keyup', event => {
       shiftKeys.delete(event.code);
       keys.delete(event.code);
-      if(!slideLeft && !keys.size && stick.pointer===null)motionVelocity.set(0,body.vy,0);
+      if(!carry && !slideLeft && !keys.size && stick.pointer===null)motionVelocity.set(0,body.vy,0);
     });
     window.addEventListener('blur', pause);
     document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -58670,15 +58889,15 @@ const controlsModule = (() => {
       side = walking ? side/length : 0;
       forward = walking ? forward/length : 0;
       const count=Math.max(1,Math.ceil(dt*90));
-      const sliding=slideLeft>0;
+      const sliding=slideLeft>0, startFeet=camera.position.y-body.eye;
       // Linear deceleration, evaluated at the frame midpoint for stable travel.
-      const fraction=clamp((slideLeft-dt*.5)/SLIDE_DURATION,0,1);
-      const speed=body.swimming?3.8:sliding?CROUCH+(RUN-CROUCH)*fraction:body.crouched?CROUCH:running()?RUN:WALK;
+      const fraction=clamp((slideLeft-dt*.5)/SLIDE_DURATION,0,1.3);
+      const speed=body.swimming?3.8:carry?carry:sliding?CROUCH+(RUN-CROUCH)*fraction:body.crouched?CROUCH:running()?RUN:WALK;
       const step = speed * dt/count;
       const sine = Math.sin(camera.rotation.y);
       const cosine = Math.cos(camera.rotation.y);
-      const dx = (sliding?slideX:side*cosine-forward*sine)*step;
-      const dz = (sliding?slideZ:-side*sine-forward*cosine)*step;
+      const dx = (sliding||carry?slideX:side*cosine-forward*sine)*step;
+      const dz = (sliding||carry?slideZ:-side*sine-forward*cosine)*step;
       const wasCrouched=body.crouched;
       // Request standing through movePlayer's headroom check; retry under cover.
       if(autoStand)body.crouched=false;
@@ -58697,8 +58916,17 @@ const controlsModule = (() => {
       motionVelocity.set(mx/divisor,body.vy,mz/divisor);
       walking=distance>1e-5 && body.grounded;
       if(sliding){
-        if(slideLeft<=dt || !body.grounded || distance<speed*dt*.22)endSlide();
-        else slideLeft-=dt;
+        // Only the feet contribute to grade, never the crouch camera animation.
+        const rise=camera.position.y-body.eye-startFeet;
+        const cost=dt+clamp(rise*(rise<0?.32:.12),-dt*1.34,dt*.8);
+        if(slideLeft<=cost || !body.grounded || distance<speed*dt*.22)endSlide();
+        else {
+          slideLeft=Math.min(1.3*SLIDE_DURATION,slideLeft-cost);
+          if((slidePulse-=dt)<=0)slideContact(false);
+        }
+      }else if(carry){
+        if(body.grounded||body.swimming||distance<speed*dt*.22)carry=0;
+        else carry*=Math.exp(-dt*.16);
       }else if(walking){
         const stepLength=body.crouched?1.38:running()?2.48:1.95;
         stride+=distance;
@@ -58747,7 +58975,7 @@ const roundModule = (() => {
       combo: 0,
       multiplier: 1,
       reactions: [],
-      chips:0,extracted:false,
+      hasKey:false,extracted:false,
       timeLeft: mode==='patrol'?100:mode === 'timed' ? 60 : Infinity,
       done: false,
 
@@ -58819,7 +59047,7 @@ const uiModule = (() => {
 
   const modes = {
     free: { get name(){return tr('modeFree')}, english: 'FREE TRAINING', get description(){return tr('freeDesc')} },
-    patrol: { get name(){return tr('modePatrol')}, english:'CHIP RUN', get description(){return tr('patrolDesc')} },
+    patrol: { get name(){return tr('modePatrol')}, english:'EXTRACTION', get description(){return tr('patrolDesc')} },
     timed: { get name(){return tr('modeTimed')}, english: 'TIME ATTACK', get description(){return tr('timedDesc')} },
     reaction: { get name(){return tr('modeReaction')}, english: 'REACTION', get description(){return tr('reactionDesc')} },
   };
@@ -58867,15 +59095,16 @@ const uiModule = (() => {
   const secondary = (id, label) => '<button type="button" class="secondary" data-action="' + id + '">' + label + '</button>';
   const actions = (...buttons) => '<div class="modal-actions">' + buttons.join('') + '</div>';
 
-  function modePicker(round) {
+  function modePicker(round,tablet=false) {
     const symbols = { patrol:'target', free: 'reticle', timed: 'clock', reaction: 'reaction' };
-    const buttons = Object.entries(modes).map(([key, mode]) => {
+    const buttons = Object.entries(modes).filter(([key])=>tablet===(key==="timed"||key==="reaction")).map(([key, mode]) => {
       const current = round.mode === key;
       return '<button type="button" class="modal-option' + (current ? ' active' : '') + '" data-mode="' + key + '" aria-pressed="' + current + '">' +
         icon(symbols[key]) + '<span><b>' + mode.name + '</b><small>' + mode.description + '</small></span>' +
         (current ? '<span class="chosen">' + icon('check') + '</span>' : '') + '</button>';
     });
-    return heading(tr('modes'), tr('chooseMode')) + '<div class="modal-options">' + buttons.join('') + '</div>';
+    return heading(tr(tablet?'tabletTitle':'modes'), tr('chooseMode')) + '<div class="modal-options">' + buttons.join('') + '</div>' +
+      (tablet?'':'<p style="margin:16px 0 0;color:#bdc9c3;font-size:14px;line-height:1.5">'+tr('tabletHint')+'</p>');
   }
 
   function slider(key, title, min, max, step, current, displayed) {
@@ -58920,7 +59149,7 @@ const uiModule = (() => {
       [tr('averageReaction'), round.averageReaction === null ? '—' : round.averageReaction + ' ms', ''],
     ];
     if(round.mode==='patrol'){
-      entries[2]=[tr('chipCount'),round.chips+'/3',''];
+      entries[2]=[tr('keyLabel'),round.hasKey?'1/1':'0/1',''];
       entries[3]=[tr('timeLeft'),Math.ceil(round.timeLeft)+' s',''];
     }
     return '<span class="result-grade" aria-label="'+tr('grade')+' ' + round.grade + '">' + round.grade + '</span>' +
@@ -58934,6 +59163,7 @@ const uiModule = (() => {
     const dialog = document.getElementById('modal');
     const panels = {
       modes: () => modePicker(ctx.round),
+      tablet: () => modePicker(ctx.round,true),
       settings: () => settingsPanel(ctx.settings),
       terminal:()=>'<h2 tabindex="-1" id="panel-title">'+tr('termTitle')+'</h2>'+
         '<div>&gt; '+tr('termOnline')+'</div><output id="console-status" aria-live="polite">'+tr(ctx.settings.unlocked?'termGranted':'termModule')+'</output>'+
@@ -59170,8 +59400,7 @@ function createMiniMap(solids,camera,patrol){
       ctx.font='bold 37px sans-serif';
       ctx.fillText(letter+' '+(names[lang]||names.en)[i],X((a+b)/2),33,3.38*(b-a)-13);
     });
-    const goal=patrol.marker;
-    if(goal){
+    for(const goal of patrol.markers){
       ctx.save();ctx.translate(X(goal.x),Z(goal.z));ctx.rotate(Math.PI/4);
       ctx.lineWidth=5;ctx.strokeStyle='#102026';ctx.fillStyle=goal.tint;
       ctx.fillRect(-10,-10,20,20);ctx.strokeRect(-10,-10,20,20);ctx.restore();
@@ -59376,7 +59605,10 @@ function createPatrol(T,scene,range,camera){
   }
   const tip=add(beacon,new T.ConeGeometry(.25,.36,4),gold,0);
   tip.rotation.x=Math.PI;
-  const core=add(beacon,new T.OctahedronGeometry(.33),mint,0);
+  const core=new T.Group();beacon.add(core);
+  add(core,new T.TorusGeometry(.16,.047,6,12),mint,.19);
+  add(core,new T.BoxGeometry(.084,.39,.077),mint,-.12);
+  for(const y of [-.26,-.15])add(core,new T.BoxGeometry(.15,.058,.077),mint,y).position.x=.06;
   const band=add(beacon,new T.RingGeometry(.52,.59,28),mint,-.62);
   band.rotation.x=-Math.PI/2;
   pad.position.set(helipad.x,helipad.y+.04,helipad.z);
@@ -59384,7 +59616,7 @@ function createPatrol(T,scene,range,camera){
   const column=add(pad,new T.CylinderGeometry(helipad.r,helipad.r,6,48,1,true),new T.MeshBasicMaterial({color:0x41ffcf,transparent:true,opacity:.16,side:T.DoubleSide,depthWrite:false}),3);
   scene.add(pad,beacon);
   let carrier=null,loose=false,active=false,delay=0;
-  const used=new Set(),instances=[];
+  const instances=[];
   const frustum=new T.Frustum(),vp=new T.Matrix4(),sphere=new T.Sphere(new T.Vector3(),1.75);
   function spawn(b,first=false){
     camera.updateWorldMatrix(true,false);
@@ -59400,13 +59632,13 @@ function createPatrol(T,scene,range,camera){
       for(let i=0;i<4;i++){
         const [ax,az]=route[i],[bx,bz]=route[(i+1)%4];
         for(let k=0;k<4;k++){
-          const f=(k+Math.random())/4,x=ax+(bx-ax)*f,z=az+(bz-az)*f;
+          const f=first?.22+.56*(k+Math.random())/4:(k+Math.random())/4,x=ax+(bx-ax)*f,z=az+(bz-az)*f;
           const dx=x-camera.position.x,dz=z-camera.position.z,d=Math.hypot(dx,dz);
           if(d<12 || (b.live && d>44))continue;
           // Leave a margin even when zoomed, so lowering the scope won't reveal a pop-in.
           const facing=(-dx*Math.sin(camera.rotation.y)-dz*Math.cos(camera.rotation.y))/d;
           if(facing>Math.cos(Math.atan(Math.tan(Math.PI*59/360)*camera.aspect)+.2))continue;
-          sphere.center.set(x,1.2,z);
+          sphere.radius=first?4.2:1.75; sphere.center.set(x,1.2,z);
           if(frustum.intersectsSphere(sphere))continue;
           if(bots.some(o=>o.live&&Math.hypot(o.root.position.x-x,o.root.position.z-z)<6))continue;
           choices.push({route,x,z,next:(i+1)%4,d});
@@ -59414,10 +59646,11 @@ function createPatrol(T,scene,range,camera){
       }
     }
     if(!choices.length)return false;
+    sphere.radius=1.75;
     const near=choices.filter(p=>p.d<=(first?38:64));
     const pool=near.length?near:choices;
     const pick=pool[Math.floor(Math.random()*pool.length)];
-    used.delete(b);
+    b.role=null;
     b.dir=Math.random()<.5?-1:1;
     if(b.dir<0)pick.next=(pick.next+3)%4;
     b.speed=1.6+Math.random()*1.5;
@@ -59426,50 +59659,63 @@ function createPatrol(T,scene,range,camera){
     b.root.position.set(pick.x,0,pick.z);b.root.rotation.set(0,0,0);
     return true;
   }
-  function assign(){
-    let candidates=bots.filter(b=>b.live&&!b.down&&!used.has(b));
-    if(!candidates.length)candidates=bots.filter(b=>b.live&&!b.down);
-    carrier=candidates[Math.floor(Math.random()*candidates.length)]||null;
-    if(carrier)used.add(carrier);
+  // Use the same checked patrol loop and pace, staggered along the path.
+  function deployTeam(){
+    const leader=bots[0];
+    if(!spawn(leader,true))return;
+    carrier=leader;
+    leader.role='target';
+    const p=leader.root.position,[x,z]=leader.route[leader.next];
+    const dist=Math.hypot(x-p.x,z-p.z);
+    for(const i of [1,2]){
+      const guard=bots[i],k=(i===1?-2.4:2.4)/dist;
+      Object.assign(guard,{live:true,role:'guard',dir:leader.dir,next:leader.next,
+        speed:leader.speed,route:leader.route,via:null,wait:0,down:0,phase:i,scan:0});
+      guard.root.position.set(p.x+k*(x-p.x),0,p.z+k*(z-p.z));
+      guard.root.rotation.set(0,0,0);
+    }
   }
   function startMission(mode){
-    active=mode==='patrol';loose=false;carrier=null;used.clear();
+    active=mode==='patrol';loose=false;carrier=null;
     hud.hidden=!active;pad.visible=beacon.visible=false;
     delay=active?2:1;
-    if(active){spawn(bots[0],true);assign()}
+    if(active)deployTeam();
   }
   function mission(round,camera,controls){
     if(!active||round.done)return 0;
-    if(!carrier&&round.chips<3){
-      assign();
+    if(!carrier&&!round.hasKey){
+      deployTeam();
       if(!carrier){
         beacon.visible=false;
         elevation.textContent='';arrow.style.transform='rotate(180deg)';
-        text.textContent=round.chips+'/3  ·  '+localeModule.t('scanBots');
+        text.textContent=localeModule.t('scanBots');
         return 0;
       }
     }
-    const goal=loose?drop:carrier?carrier.root.position:pad.position;
+    const distance=p=>Math.hypot(p.x-camera.position.x,p.z-camera.position.z);
+    const sea=round.hasKey && (controls.swimming || distance(rescueBuoy)<distance(helipad));
+    const goal=loose?drop:carrier?carrier.root.position:sea?rescueBuoy:pad.position;
     const x=goal.x-camera.position.x,z=goal.z-camera.position.z;
     const d=Math.hypot(x,z);
     const t=100-round.timeLeft;
     const angle=Math.atan2(x,-z)+camera.rotation.y;
     arrow.style.transform='rotate('+angle+'rad)';
     hud.style.color=carrier&&!loose?'#ffda64':'#62ffe1';
-    const delta=(carrier?0:helipad.y)-controls.feet;
+    const delta=(carrier?0:sea?rescueBuoy.y:helipad.y)-controls.feet;
     elevation.textContent=Math.abs(delta)<.65?'':(delta>0?'▲':'▼')+Math.abs(delta).toFixed(1)+'m';
-    text.textContent=round.chips+'/3  ·  '+localeModule.t(loose?'collectChip':carrier?'huntBot':'evacuate')+'  '+Math.ceil(d)+' m';
+    text.textContent=localeModule.t(loose?'takeKey':carrier?'huntBot':sea?'lifebuoy':'evacuate')+'  '+Math.ceil(d)+' m';
     pad.visible=!carrier;
     column.material.opacity=.16+.06*Math.sin(5*t);
     beacon.visible=!!carrier;
     beacon.position.set(goal.x,loose?.68:2.47+.09*Math.sin(5*t),goal.z);
     tip.visible=!loose;core.visible=band.visible=loose;
-    core.rotation.set(t,3*t,0);
+    core.rotation.set(0,2*t,-.48);
     if(loose&&d<=1.85&&Math.abs(controls.feet)<1.1){
-      loose=false;round.chips++;carrier=null;if(round.chips<3)assign();beacon.visible=false;
+      loose=false;round.hasKey=true;carrier=null;beacon.visible=false;
       round.score+=500;return 500;
     }
-    if(!carrier&&d<=helipad.r&&controls.grounded&&Math.abs(controls.feet-helipad.y)<.03){
+    if(round.hasKey && ((controls.swimming && distance(rescueBuoy)<=2) ||
+        (distance(helipad)<=helipad.r&&controls.grounded&&Math.abs(controls.feet-helipad.y)<.03))){
       round.extracted=true;
       const bonus=1000+Math.floor(round.timeLeft)*10;
       round.score+=bonus;round.finish();return bonus;
@@ -59478,7 +59724,7 @@ function createPatrol(T,scene,range,camera){
   }
   function reset(mode){
     mesh.visible=mode==='free'||mode==='patrol';
-    for(const b of bots)b.live=false;
+    for(const b of bots){b.live=false;b.role=null}
     mesh.count=0;
     if(operatorBatches)for(const {rig} of operatorBatches)rig.visible=false;
     startMission(mode);update(0);
@@ -59488,7 +59734,8 @@ function createPatrol(T,scene,range,camera){
     dt=Math.min(.1,dt);
     delay-=dt;
     if(delay<=0){
-      const idle=bots.find(b=>!b.live) || bots.find(b=>b!==carrier&&!b.down&&
+      const pool=active?bots.slice(3):bots;
+      const idle=pool.find(b=>!b.live) || pool.find(b=>!b.down&&
         camera.position.x>33 && b.root.position.distanceToSquared(camera.position)>70*70);
       delay=idle&&spawn(idle)?2+Math.random()*2:.45;
     }
@@ -59497,7 +59744,7 @@ function createPatrol(T,scene,range,camera){
       const {root,limbs}=b,p=root.position;
       if(b.down>0){
         b.down-=dt;
-        if(b.down<=0){b.live=false;used.delete(b);return}
+        if(b.down<=0){b.live=false;return}
         else{
           const t=Math.min(1,(4-b.down)/.35);
           root.rotation.x=-1.57*t*t;p.y=.2*t;
@@ -59516,13 +59763,13 @@ function createPatrol(T,scene,range,camera){
       if(d<=v+.001){
         if(b.via)b.via=null;
         else{
-          if(Math.random()<.27)b.dir*=-1;
+          if(!b.role&&Math.random()<.27)b.dir*=-1;
           const from=b.next;
           b.next=(from+b.dir+4)%4;
-          if(Math.random()<.56)b.via=via(b.route,b.dir>0?from:b.next);
+          if(!b.role&&Math.random()<.56)b.via=via(b.route,b.dir>0?from:b.next);
         }
-        b.wait=Math.random()<.45?.6+Math.random()*1.65:0;
-        b.speed=1.5+Math.random()*1.8;
+        b.wait=!b.role&&Math.random()<.45?.6+Math.random()*1.65:0;
+        if(!b.role)b.speed=1.5+Math.random()*1.8;
         b.scan=(Math.random()-.5)*2.6;
       }
       b.phase+=v*4;
@@ -59542,19 +59789,27 @@ function createPatrol(T,scene,range,camera){
         for(const part of parts){
           if(!part.b.live)continue;
           part.o.updateWorldMatrix(true,false);
+          rig.setColorAt(activeParts.length,uniformColor(part));
           rig.setMatrixAt(activeParts.length,part.o.matrixWorld);
           activeParts.push(part);
         }
         rig.count=activeParts.length;rig.visible=rig.count>0;
-        rig.instanceMatrix.needsUpdate=true;rig.boundingSphere=null;
+        rig.instanceColor.needsUpdate=true;rig.instanceMatrix.needsUpdate=true;rig.boundingSphere=null;
       }
     }else if(operatorBatches)for(const {rig} of operatorBatches)rig.visible=false;
     // Keep one animated set of hit volumes regardless of visual detail.
     mesh.material.visible=!graphicsHigh;
-    // Every robot has the same part/color order. Pack only active rigs.
+    function uniformColor({b,tint}){
+      color.set(tint);
+      if(b.role==='guard')color.multiplyScalar(.19);
+      if(b.role==='target'&&tint===orange)color.set(0xffc339);
+      return color;
+    }
+    mesh.instanceColor.needsUpdate=true;
     instances.length=0;
     for(const part of parts){
       if(!part.b.live)continue;
+      mesh.setColorAt(instances.length,uniformColor(part));
       mesh.setMatrixAt(instances.length,part.o.matrixWorld);
       instances.push(part);
     }
@@ -59581,16 +59836,19 @@ function createPatrol(T,scene,range,camera){
     if(!mesh.visible)return [];
     return bots.filter(b=>b.live&&!b.down && Math.hypot(b.root.position.x-origin.x,b.root.position.z-origin.z)<=radius).map(b=>knock(b));
   }
-  return {reset,update,shoot,blast,mission,get marker(){
-    if(!active)return null;
-    const p=loose?drop:carrier?carrier.root.position:pad.visible?pad.position:null;
-    return p?{x:p.x,z:p.z,tint:loose||!carrier?'#62ffe1':'#ffd333'}:null;
+  return {reset,update,shoot,blast,mission,get markers(){
+    if(!active)return [];
+    if(pad.visible)return [helipad,rescueBuoy].map(({x,z})=>({x,z,tint:'#62ffe1'}));
+    const p=loose?drop:carrier?.root.position;
+    return p?[{x:p.x,z:p.z,tint:loose?'#62ffe1':'#ffd333'}]:[];
   }};
 }
 
 // Optional lighting pass. Low mode never allocates off-screen buffers.
 let graphicsHigh=false;
 let splash=()=>{},wetData;
+const seaRings=new Float32Array(16*4);
+let nextRipple=0;
 function puddle(x,z){
   if(x>=133||z< -49||baseHeight(x,z)<0)return false;
   if(!graphicsHigh)return lowPools.some(([a,b,w,h])=>((x-a)/w)**2+((z-b)/h)**2<1);
@@ -59625,7 +59883,11 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
   }
   splash=(x,y,z,power)=>{
     const sea=y<-.5,scale=power*(sea?1:.55),p=new T.Vector3(x,y+(sea?.05:.022),z);
-    for(let i=0;i<2;i++){
+    if(sea){
+      const i=nextRipple;
+      nextRipple=(i+4)%seaRings.length;
+      seaRings[i]=x;seaRings[i+1]=z;seaRings[i+2]=0;seaRings[i+3]=power;
+    }else for(let i=0;i<2;i++){
       const v=item('ring',.55+scale*.17+i*.24,p,0xbcebf9);
       v.obj.rotation.x=-Math.PI/2;v.size=(.65+scale*.64)*(1-i*.24);
       v.obj.scale.setScalar(.09);
@@ -59662,6 +59924,9 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
   }
   function update(dt){
     pools.visible=!graphicsHigh;
+    for(let i=3;i<seaRings.length;i+=4){
+      if(seaRings[i] && (seaRings[i-1]+=dt)>.79+.17*seaRings[i])seaRings[i]=0;
+    }
     for(const v of cache){
       const m=v.obj;if(!m.visible)continue;
       v.left-=dt;if(v.left<=0){m.visible=false;continue}
@@ -59697,7 +59962,7 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
       }
     }
   }
-  function reset(){shots.length=0;for(const v of cache)v.obj.visible=false}
+  function reset(){seaRings.fill(0);shots.length=0;for(const v of cache)v.obj.visible=false}
   // Keep one tiny hidden-in-depth draw to compile the impact material on scene load.
   const primer=item('trail',1,new T.Vector3(),0xffffff);
   primer.obj.visible=false;
@@ -60254,9 +60519,6 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       lamp.color.setHex(0x68dbff);
       shake=.31;
       splash(q.x,seaY,q.z,5);
-      const foam=particle('wave',graphicsHigh?fineWave:wave,.57,0xd4faff,true);
-      foam.mesh.rotation.x=-Math.PI/2;
-      foam.mesh.position.y=seaY+.12;
       return;
     }
     if(q.y>=0 && q.y<1.55 && puddle(q.x,q.z))splash(q.x,.025,q.z,5);
@@ -60475,7 +60737,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   let round = createRound('free');
   let equipment = 1, magazines = weaponData.map(w => w.capacity);
   let firing = false, ads = false, cooldown = 0, reloadRemaining = 0, boltDelay = 0;
-  let recoil = 0, roll = 0, priorKick = 0;
+  let recoil = 0, roll = 0, priorKick = 0, slideRoll=0;
   let ballistics,dust,swimClock=0;
   let patrol, grenade, controls, weapons, targets, range, renderer, camera, scene, raycaster, center;
   let ready = false, startupFailed = false;
@@ -60558,6 +60820,39 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     const led=new T.Mesh(new T.BoxGeometry(.025,.012,.009),new T.MeshBasicMaterial());
     led.position.copy(display.position);led.position.add(new T.Vector3(.392,-.283,.006));
     scene.add(display,led);
+    // Face the right-hand workbench display towards the firing line.
+    const tablet=new T.Group(),pad=document.createElement('canvas');
+    pad.width=768;pad.height=448;
+    const padMap=new T.CanvasTexture(pad),ink=pad.getContext('2d');
+    padMap.colorSpace=T.SRGBColorSpace;
+    const face=new T.Mesh(new T.PlaneGeometry(.69,.4),new T.MeshBasicMaterial({map:padMap,toneMapped:false}));
+    face.position.z=.024;
+    function casing(w,h,d,x,y,z,color){
+      const part=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color,roughness:.63}));
+      part.position.set(x,y,z);part.castShadow=true;tablet.add(part);
+    }
+    casing(.767,.477,.043,0,0,0,0x182128);
+    casing(.79,.46,.031,0,0,-.008,0x44505a);
+    casing(.012,.068,.009,-.37,0,.021,0xffb840);
+    casing(.32,.24,.05,0,-.09,-.093,0x252e34);
+    tablet.add(face);tablet.rotation.set(-.29,-1.17,0,'YXZ');
+    tablet.position.set(7.54,1.32,9.48);scene.add(tablet);
+    const foot=new T.Mesh(new T.BoxGeometry(.5,.072,.39),new T.MeshStandardMaterial({color:0x303941}));
+    foot.rotation.y=-1.17;foot.position.set(7.54,1.061,9.48);scene.add(foot);
+    function paintPad(){
+      ink.fillStyle='#092128';ink.fillRect(0,0,768,448);
+      ink.fillStyle='#f8bb47';ink.fillRect(0,0,768,14);ink.font='bold 32px monospace';
+      ink.fillText('///  RANGEWORKS     A / 01',40,72);
+      ink.fillStyle='#fbffff';ink.font='bold 59px sans-serif';
+      ink.fillText(tr('tabletTitle'),40,161,680);
+      ['modeTimed','modeReaction'].forEach((key,i)=>{
+        const y=199+i*113;
+        ink.fillStyle='#11545a';ink.fillRect(38,y,692,96);
+        ink.fillStyle='#8efff1';ink.font='bold 39px monospace';ink.fillText('0'+(i+1),62,y+63);
+        ink.fillStyle='#ffffff';ink.font='bold 44px sans-serif';ink.fillText(tr(key),150,y+64,540);
+      });
+      padMap.needsUpdate=true;
+    }
     function paint(){
       const gold=settings.unlocked,ink=gold?'#ffd069':'#76ffb0';
       g.fillStyle=gold?'#201909':'#03241a';g.fillRect(0,0,768,448);
@@ -60569,19 +60864,23 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       g.fillRect(55,359,28,13);g.fillStyle='#0002';
       for(let y=0;y<448;y+=6)g.fillRect(0,y,768,2);
       map.needsUpdate=true;
-      interact.textContent=(controls?.touch?'':'[E]  ')+tr('termUse');
+      paintPad();
     }
     const aim=new T.Raycaster(),middle=new T.Vector2();
     function reachable(){
-      if(state!=='playing'||panel||camera.position.z<=display.position.z||camera.position.distanceTo(display.position)>1.5)return false;
-      camera.updateMatrixWorld();display.updateMatrixWorld();
+      if(state!=='playing'||panel)return null;
+      const isPad=camera.position.distanceToSquared(tablet.position)<2.35*2.35;
+      if(!isPad&&(camera.position.z<=display.position.z||camera.position.distanceTo(display.position)>1.5))return null;
+      const screenMesh=isPad?face:display;
+      camera.updateMatrixWorld();screenMesh.updateWorldMatrix(true,false);
       aim.setFromCamera(middle,camera);
-      const hit=aim.intersectObject(display,false)[0];
-      return !!hit&&!range.blocked(aim.ray,hit.distance-.045);
+      const hit=aim.intersectObject(screenMesh,false)[0];
+      return hit&&!range.blocked(aim.ray,hit.distance-.045)?(isPad?'tablet':'terminal'):null;
     }
     function enter(){
-      if(!reachable())return;
-      interact.hidden=true;audio.unlock();audio.beep();openPanel('terminal');
+      const target=reachable();
+      if(!target)return;
+      interact.hidden=true;audio.unlock();audio.beep();openPanel(target);
     }
     interact.onclick=enter;
     window.addEventListener('keydown',event=>{
@@ -60595,7 +60894,12 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     paint();
     return {paint,update(now){
       led.material.color.setHex(settings.unlocked?0xffb52b:now%1200<720?0x66ffa3:0x093422);
-      interact.hidden=!reachable();
+      const target=reachable();
+      interact.hidden=!target;
+      if(target){
+        const label=(controls?.touch?'':'[E]  ')+tr(target==='tablet'?'tabletTitle':'termUse');
+        if(interact.textContent!==label)interact.textContent=label;
+      }
     }};
   }
   function runTerminal(high){
@@ -60659,7 +60963,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   function prepareRound(mode) {
     round = createRound(mode);
     firing = false; ads = false; cooldown = 0; reloadRemaining = 0; boltDelay = 0;
-    recoil = 0; roll = 0; priorKick = 0;
+    recoil = 0; roll = 0; priorKick = 0; slideRoll=0;
     magazines = weaponData.map(w => w.capacity);
     grenade?.reset();ballistics?.reset();dust?.reset();
     controls?.reset();
@@ -60667,6 +60971,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       camera.position.set(35.5,1.75,-18.5);
       camera.rotation.y=-Math.PI/2;
     }
+    range?.rescue.enable(mode==='patrol');
     patrol?.reset(mode);
     targets?.reset(mode);
     weapons?.equip(equipment);
@@ -60791,7 +61096,10 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         audio.footstep(...args);dust.step(...args);
         const {x,z}=camera.position;
         if(Math.abs(controls.feet)<.08&&puddle(x,z))splash(x,0,z,.68);
-      },onSlide:audio.slide,
+      },onSlide:(material,first)=>{
+        audio.slide(material,first);
+        if(material==='water')splash(camera.position.x,0,camera.position.z,.82);
+      },
       onGrenade:() => grenade.toss(camera,controls.velocity),
       onPause:() => { if (state === 'playing') openPanel('pause'); },
       onFire:held => { firing=held; if(held)shoot(); },onADS:value => {ads=value;},onReload:reload,onEquip:equip
@@ -60845,12 +61153,16 @@ function createGrenade(T, scene, onBurst, sphereContact) {
             if(round.extracted)finishRound();
           }
           recoil *= Math.exp(-dt*13); roll *= Math.exp(-dt*18);
-          camera.rotation.x += recoil; priorKick=recoil; camera.rotation.z=roll;
+          camera.rotation.x += recoil; priorKick=recoil;
+          slideRoll+=((controls.sliding?(ads?-.018:-.064):0)-slideRoll)*(1-Math.exp(-dt*14));
+          camera.rotation.z=roll+slideRoll;
           if (previous !== Math.ceil(round.timeLeft)) { if (round.timeLeft <= 5) audio.beep(); refresh(); }
         }
       } else if (state==='ready') targets.update(dt);
       range.focus(Math.min(graphicsHigh?136:100,Math.max(0,camera.position.x)));
       range.update(dt);
+      audio.rotor(state==='playing'&&round.mode==='patrol'&&!document.hidden
+        ?Math.hypot(camera.position.x-helipad.x,camera.position.y-helipad.y-2,camera.position.z-helipad.z):Infinity);
       weapons.update(dt,{ads,moving:state==='playing'&&controls.moving,sprinting:controls.sprinting,sliding:controls.sliding,crouching:controls.crouching,reloading:reloadRemaining>0,remaining:reloadRemaining,active:state==='playing'});
       const zoom = weapons.adsAmount;
       viewport.classList.toggle('aiming',zoom>.6);

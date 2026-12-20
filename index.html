@@ -55364,6 +55364,18 @@ const collisionModule = (() => {
   return { createRangeCollision };
 })();
 
+// Measure from the blast centre to the closest point on the upright body.
+function blastReaches(range,origin,base,radius){
+  const point=base.clone();
+  point.y=Math.max(base.y+.14,Math.min(base.y+1.72,origin.y));
+  if(point.distanceToSquared(origin)>radius*radius)return false;
+  point.y=base.y+1.06;
+  return clearSegment(range,origin,point);
+}
+function clearSegment(range,origin,end){
+  const direction=end.clone().sub(origin),dist=direction.length();
+  return dist<.001 || !range.blocked({origin,direction:direction.normalize()},dist-.001);
+}
 function inSea(x,z){
   return x>133 && !(x<=145 && (Math.abs(z+25)<=2 || Math.abs(z+1)<=2));
 }
@@ -56006,13 +56018,42 @@ const sceneModule = (() => {
       part('box',x,y-.14,z,w,.28,d,steel,0,0,0,true,'deck');
     }
     function stairs(x,y,z,dir,count,width){
-      const slope={ramp:{x,y,dir,run:Math.min(count*.27,y>0?helipad.x-5-x:Infinity),rise:count*.12}};
+      const run=Math.min(count*.27,y>0?helipad.x-5-x:Infinity),rise=count*.12;
+      const slope={ramp:{x,y,dir,run,rise}},pitch=run/count;
+      const angle=dir*Math.atan2(rise,run),span=Math.hypot(pitch,.12);
+      // Thin treads share a smooth walking plane. Leave clearance below each one.
       for(let i=0;i<count;i++){
-        const h=(i+1)*.12;
-        const cx=x+dir*(i+.5)*.27;
-        part('box',cx,y+h/2,z,.27,h,width,i%2?tread:'#63777e',0,0,0,true,slope);
-        paintedStripe(cx-dir*.1,y+h+.004,z,.064,.006,width,i%5===0?warning:'#bcc7c7');
+        const h=y+(i+1)*.12,cx=x+dir*(i+.5)*pitch;
+        part('box',cx,h-.032,z,pitch,.064,width-.16,tread,0,0,0,true,slope);
+        paintedStripe(cx-dir*(pitch/2-.024),h+.003,z,.048,.006,width-.16,warning);
+        paintedStripe(cx-dir*(pitch/2+.001),h-.014,z,.004,.028,width-.16,warning);
+        // Keep collision prisms short along the incline so the underside stays open.
+        for(const sign of [-1,1]){
+          const edge=z+sign*(width/2-.11);
+          for(const [off,thick,w,col] of [[-.075,.205,.15,steel],[.48,.043,.047,steel],[1,.058,.062,warning]]){
+            part('box',cx,h-.06+off,edge,span,thick,w,col,0,0,angle,true,'banister');
+          }
+        }
       }
+      for(const sign of [-1,1]){
+        const edge=z+sign*(width/2-.11),n=Math.ceil(run/1.85);
+        for(let k=0;k<=n;k++){
+          const t=k/n,px=x+dir*run*t,h=y+rise*t;
+          box(px,h+.495,edge,.057,1.01,.057,steel);
+          paintedStripe(px,h+.056,edge,.095,.09,.095,'#222e39');
+          part('cylinder',px,h-.075,edge+sign*.08,.06,.024,.06,'#adb6bb',halfPi,0,0,false,false);
+        }
+        box(x,y+.023,edge,.32,.046,.28,steel);
+      }
+    }
+    function trestle(x,z,top){
+      paintedStripe(x,.036,z,.71,.072,.69,'#283944');
+      for(const side of [-1,1]){
+        paintedStripe(x+.3*side,.086,z+.28,.06,.036,.06,tread);
+        paintedStripe(x+.3*side,.086,z-.28,.06,.036,.06,tread);
+        part('box',x,top-.5,z+side*.65,.17,.145,1.49,steel,-side*.57,0,0,true,false);
+      }
+      box(x,top-.105,z,.6,.21,2.9,steel);
     }
     for(const z of [-25,-1]){
       deck(63,3.6,z,40,3.4);
@@ -56020,11 +56061,18 @@ const sceneModule = (() => {
       stairs(91.1,0,z,-1,30,3.4);
       for(const x of [43,54.5,64,73.5,83]){
         for(const sign of [-1,1]){
+          const pz=z+sign*1.38;
+          paintedStripe(x,.04,pz,.72,.08,.62,'#263944');
+          for(const d of [-1,1]){
+            if((x===43&&d<0)||(x===83&&d>0))continue;
+            part('box',x+d*.8,2.82,pz,1.7,.15,.16,steel,0,0,d*.56,true,false);
+          }
           box(x,1.66,z+sign*1.38,.48,3.32,.46,steel);
           box(x,.58,z+sign*1.38,.56,1.16,.53,warning);
           box(x,.69,z+sign*1.38,.57,.22,.54,steel);
         }
       }
+      for(const x of [43,54.5,64,73.5,83])box(x,3.21,z,.52,.22,3.28,steel);
       for(const sign of [-1,1]){
         const edge=z+1.58*sign;
         box(63,3.34,edge,40,.19,.25,warning);
@@ -56035,6 +56083,7 @@ const sceneModule = (() => {
     }
     deck(54.5,3.6,-13,3.1,20.6);
     for(const z of [-19,-10,-6]){
+      trestle(54.5,z,3.32);
       box(54.5,1.66,z,.48,3.32,.52,steel);
       box(54.5,.69,z,.55,.4,.56,warning);
     }
@@ -56065,7 +56114,12 @@ const sceneModule = (() => {
     for(const side of [-1,1]){
       box(hx,hy-.21,hz+side*4.94,10,.36,.14,warning);
       box(hx+side*4.94,hy-.21,hz,.14,.36,10,warning);
-      box(69.6,2.8,hz+side*4,.45,5.6,.45,steel);
+      for(const sx of [62.4,69.6]){
+        box(sx,2.8,hz+side*4,.45,5.6,.45,steel);
+        paintedStripe(sx,.04,hz+side*4,.7,.08,.7,steel);
+        part('box',sx+(sx<hx?1:-1)*.86,4.94,hz+side*4,1.92,.18,.19,steel,0,0,sx<hx?.58:-.58,true,false);
+      }
+      box(hx,5.46,hz+side*4,9.4,.28,.28,steel);
       for(const end of [-1,1]){
         const x=hx+side*4.65,z=hz+end*4.65;
         box(x,hy+.07,z,.4,.14,.4,steel);
@@ -58130,7 +58184,7 @@ const targetsModule = (() => {
     return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.86 })
   }
 
-  function createTargets(THREE, scene) {
+  function createTargets(THREE, scene, range) {
     const group = new THREE.Group()
     group.name = 'Target stations'
     scene.add(group)
@@ -58300,10 +58354,9 @@ const targetsModule = (() => {
       const hits=[]
       for(const plate of plates){
         if(!plate.station.visible || !['up','rising'].includes(plate.state)) continue
-        // The visible shockwave is a ground circle. Track the moving target's base.
+        // Use the current station position for moving plates.
         plate.mount.getWorldPosition(candidate)
-        const dx=candidate.x-origin.x, dz=candidate.z-origin.z
-        if(dx*dx+dz*dz<=radius*radius) hits.push(knockDown(plate,false))
+        if(blastReaches(range,origin,candidate,radius)) hits.push(knockDown(plate,false))
       }
       return hits
     }
@@ -59710,7 +59763,7 @@ function createPatrol(T,scene,range,camera){
     beacon.position.set(goal.x,loose?.68:2.47+.09*Math.sin(5*t),goal.z);
     tip.visible=!loose;core.visible=band.visible=loose;
     core.rotation.set(0,2*t,-.48);
-    if(loose&&d<=1.85&&Math.abs(controls.feet)<1.1){
+    if(loose&&d<=1.85&&Math.abs(controls.feet)<1.1&&clearSegment(range,camera.position,beacon.position)){
       loose=false;round.hasKey=true;carrier=null;beacon.visible=false;
       round.score+=500;return 500;
     }
@@ -59834,7 +59887,7 @@ function createPatrol(T,scene,range,camera){
   }
   function blast(origin,radius){
     if(!mesh.visible)return [];
-    return bots.filter(b=>b.live&&!b.down && Math.hypot(b.root.position.x-origin.x,b.root.position.z-origin.z)<=radius).map(b=>knock(b));
+    return bots.filter(b=>b.live&&!b.down && blastReaches(range,origin,b.root.position,radius)).map(b=>knock(b));
   }
   return {reset,update,shoot,blast,mission,get markers(){
     if(!active)return [];
@@ -61078,7 +61131,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     },range.sphereContact);
     patrol=createPatrol(THREE,scene,range,camera);
     const drawMap=createMiniMap(range.solids,camera,patrol);
-    targets = createTargets(THREE,scene);
+    targets = createTargets(THREE,scene,range);
     weapons = createWeapons(THREE,camera,scene);
     dust=createDust(THREE,scene,camera);
     ballistics=createBallistics(THREE,scene,camera,range,patrol,targets,hit=>{

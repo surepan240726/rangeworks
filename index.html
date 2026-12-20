@@ -332,6 +332,18 @@ body .mode-hud:has(#objective:not([hidden])) #mini-map:not(.expanded){position:a
  #modal .modal-content:has(#prefs) label{font-size:13px}
  #modal .modal-content:has(#prefs) .modal-actions button{padding:7px 3px;font-size:12px}
 }
+#use-terminal{position:absolute;left:50%;top:61%;transform:translateX(-50%);padding:12px 18px;color:#afffd6;background:#071c17ed;border:1px solid #8df6c1;border-radius:5px;z-index:6;white-space:nowrap;font-weight:700}
+#modal.console{--crt:#83fdb1;background:repeating-linear-gradient(#0001 0 2px,transparent 2px 5px),#071812;color:var(--crt);border-color:var(--crt);font-family:monospace}
+#modal.console.granted{--crt:#ffd17a;background-color:#191508}
+.console .modal-bar{background:#03090577}
+.console h2{color:inherit;font:700 19px monospace}
+.console-menu{display:grid;gap:6px;margin-top:18px}
+.console-menu button{display:flex;text-align:left;padding:11px;color:inherit;border:1px solid #ffffff26;background:transparent;font:600 15px monospace}
+.console-menu button:hover,.console-menu button:focus-visible,.console-menu button[aria-pressed=true]{border-color:currentColor;background:#ffffff10}
+.console-menu button:disabled{opacity:.5}
+#console-status{display:block;margin:8px 0;font-size:14px}
+#console-meter{width:100%;height:12px;accent-color:var(--crt)}
+@media(max-height:440px){.console .modal-bar{height:36px}.console-menu{margin-top:6px}.console-menu button{padding:7px}.console .modal-content h2{margin:0 0 5px}}
 </style>
 </head>
 <body data-state="ready">
@@ -379,6 +391,7 @@ body .mode-hud:has(#objective:not([hidden])) #mini-map:not(.expanded){position:a
       <button id="touch-ads" aria-label="开镜" aria-pressed="false"><span data-icon="reticle"></span></button>
       <button id="touch-fire" aria-label="开火"><span data-icon="target"></span></button>
     </div>
+    <button id="use-terminal" hidden></button>
     <div class="action-area">
       <button class="start" id="start" disabled><span data-icon="play"></span><span id="start-text">载入靶场</span></button>
       <button class="pause-btn" id="pause" aria-label="暂停"><span data-icon="pause"></span><span data-i18n="pause">暂停训练</span></button>
@@ -55250,7 +55263,7 @@ const collisionModule = (() => {
         return;
       }
       body.swimming=false;
-      let floor=water?-20:baseHeight(position.x,position.z), ceiling=Infinity, surface=null;
+      let floor=water?-20:baseHeight(position.x,position.z,feet), ceiling=Infinity, surface=null;
       for(const shape of nearby(position.x,position.z,0,0)){
         if(!penetration(shape,position.x,position.z)) continue;
         const level=top(shape);
@@ -55270,7 +55283,7 @@ const collisionModule = (() => {
 
     // Sphere against each solid prism, including rounded contacts along its rims.
     function sphereContact(p,r,water=false){
-      const ground=water?-20:baseHeight(p.x,p.z);
+      const ground=water?-20:baseHeight(p.x,p.z,p.y);
       let hit=p.y<ground+r?{depth:ground+r-p.y,nx:0,ny:1,nz:0}:null;
       for(const shape of nearby(p.x,p.z,0,0)){
         const dy=p.y-Math.max(shape.lowY,Math.min(shape.highY,p.y));
@@ -55299,7 +55312,7 @@ const collisionModule = (() => {
         const t=(y-o.y)/d.y;
         if(t<0||t>result.distance)continue;
         const x=o.x+d.x*t,z=o.z+d.z*t;
-        if(y===-1.18?inSea(x,z):!inSea(x,z)&&baseHeight(x,z)===y){
+        if(y===-1.18?inSea(x,z):!inSea(x,z)&&baseHeight(x,z,o.y)===y){
           result.distance=t;result.normal=d.clone().set(0,1,0);result.water=y===-1.18;
         }
       }
@@ -55344,7 +55357,8 @@ const collisionModule = (() => {
 function inSea(x,z){
   return x>133 && !(x<=145 && (Math.abs(z+25)<=2 || Math.abs(z+1)<=2));
 }
-function baseHeight(x,z){
+function baseHeight(x,z,y=0){
+  if(y<-.28&&x>=60&&x<=96&&z>=-43.58&&z<=-28.58)return -3.36;
   if(inSea(x,z))return -1.18;
   return x>=75&&x<=105.56&&Math.abs(z+25)<=3.7?-3.36:0;
 }
@@ -55520,7 +55534,7 @@ const sceneModule = (() => {
     const highRidge=[16,23,27,21,31,26,17,22,33,30,39,32,26,24,29,33,28,20,26,22,32,36,31,23,18,23,29,17,21,13,22,18,16];
     const lowRidge=[9,12,16,14,17,10,12,9,8,12,14,11,9,13,10,10,7,9,12,9,13,11,16,12,10,8,12,13,10];
     mountains({z:-129,width:310,heights:highRidge,color:'#77939b',snow:'#d7e2de'});
-    mountains({z:-95,width:230,heights:lowRidge,color:'#758e89'});
+    mountains({z:-86,width:230,heights:lowRidge,color:'#758e89'});
     [halfPi,-halfPi,Math.PI].forEach(rotation=>{
       mountains({z:rotation===-halfPi?-268:-100,width:206,heights:highRidge.map(v=>v*.72),color:'#819b9d',snow:'#d7e2de',rotation});
     });
@@ -55542,7 +55556,7 @@ const sceneModule = (() => {
     const foliage=[['#485e4d','#576e56','#71866a'],['#4d6350','#60745a','#75886a'],['#506650','#647b5e','#789071']];
     function pine(x,z,height, distant=false) {
       if(x>=132)x+=108;
-      if(x>39&&x<87&&z<-49&&z>-70)z-=18;
+
       const y=-.6;
       const radius=height*between(.16,.245);pines.push([x,z,height,radius]);
       const colors=pick(foliage), angle=between(0,tau);
@@ -55889,8 +55903,11 @@ const sceneModule = (() => {
       const end=90.28+sign*11.5;
       sub(end,-1.68,-27.45,7.56,3.36,2.5,'#465869');
       sub(end,-1.68,-22.55,7.56,3.36,2.5,'#465869');
-      sub(90.28,-1.68,-25+sign*3.58,15.44,3.36,.24,'#586771');
-      sub(90.28,-1.38,-25+sign*3.44,15.44,.31,.08,sign>0?'#f4913c':'#3ba6c2');
+      const sections=sign>0?[[82.56,98]]:[[82.56,85.4],[88.6,98]];
+      for(const [a,b] of sections){
+        sub((a+b)/2,-1.68,-25+sign*3.58,b-a,3.36,.24,'#586771');
+        sub((a+b)/2,-1.38,-25+sign*3.44,b-a,.31,.08,sign>0?'#f4913c':'#3ba6c2');
+      }
       const slope={ramp:{x:90.28+sign*7.72,dir:sign,y:-3.36,run:7.56,rise:3.36,underground:true}};
       for(let i=0;i<28;i++){
         const h=(i+1)*.12;
@@ -55918,7 +55935,7 @@ const sceneModule = (() => {
       for(let j=0;j<4;j++)sub(x,-1.42-j*.38,z,1.51,.09,1.21,'#5ec1bf');
     }
     for(let i=0;i<16;i++){
-      if(i<2||i>7)wallBay(36+6*i,northWallZ,0,i);
+      wallBay(36+6*i,northWallZ,0,i);
       wallBay(36+6*i,southWallZ,Math.PI,i);
     }
     for(let i=0;i<12;i++){
@@ -56570,52 +56587,46 @@ const sceneModule = (() => {
       });
     }
     portQuality(false);portUpdate(0);
-    // Administration block: two open entries, cross corridor and conference suite.
+    // B1 offices. Furniture uses local floor-relative measurements.
     {
       const ivory='#d7d6c5',ink='#253a43',pineGreen='#276364',trim='#f2b654',timber='#b79168';
       const before=finishKind;
-      const fixtures=[],lights=new THREE.MeshBasicMaterial({color:0xdffffb});
-      function panel(x,y,z,w,h,d,tint) {
-        part('box',x,y,z,w,h,d,tint,0,0,0,false,false);
+      const lights=new THREE.MeshBasicMaterial({color:0xdffffb});
+      const px=x=>x+15,pz=z=>z+20.42,py=y=>y-3.36;
+      function box(x,y,z,w,h,d,tint){sub(px(x),py(y),pz(z),w,h,d,tint)}
+      function panel(x,y,z,w,h,d,tint){
+        part('box',px(x),py(y),pz(z),w,h,d,tint,0,0,0,false,false);
       }
       function sign(x,z,title){
-        picture(lettering(title,'#fff6d4','#1e4148'),x,3.04,z,3.7,.68);
+        picture(lettering(title,'#fff6d4','#1e4148'),px(x),py(2.72),pz(z),3.3,.53);
       }
       finishKind='concrete_wall_004';
-      // The slab's top is flush with the rest of the level.
       box(63,-.13,-56.5,36,.26,15,'#839699');
-      box(63,3.91,-56.5,36.8,.32,15.7,'#465c65');
-      box(63,1.89,-64,36,3.78,.32,ivory);
-      for(const x of [45,81])box(x,1.89,-56.5,.3,3.78,15.4,ivory);
+      box(63,3.19,-56.5,36.3,.22,15.16,'#465c65');
+      box(63,1.54,-64,36,3.08,.32,ivory);
+      for(const x of [45,81])box(x,1.54,-56.5,.3,3.08,15.4,ivory);
       for(const x of [57,69]){
-        box(x,1.86,-60,.18,3.72,8,ivory);
+        box(x,1.54,-60,.18,3.08,8,ivory);
         panel(x,1.05,-60,.21,.12,8,pineGreen);
       }
-      for(const [x,w] of [[48.7,7.4],[63,14.8],[77.3,7.4]]){
-        box(x,1.89,-49,w,3.78,.32,'#526973');
-        panel(x,1.8,-48.81,w-.45,1.68,.08,'#446f7d');
-        for(let k=0;k<Math.floor(w/1.52);k++) panel(x-w/2+.3+k*1.52,1.8,-48.75,.085,1.7,.1,ink);
-        panel(x,.8,-48.765,w,.14,.28,trim);
-      }
-      for(const x of [54,72]){
-        box(x,3.22,-49,3.2,1.06,.38,ink);
-        for(const side of [-1,1])box(x+1.61*side,1.35,-49,.17,2.7,.52,trim);
-        box(x,3.62,-48.23,4.3,.2,1.8,pineGreen);
-        sign(x,-48.785,'B  /  OFFICE');
-        for(let i=0;i<3;i++)panel(x,.012,-48.4-i*.3,2.86,.012,.13,trim);
-      }
+      for(const [a,b] of [[45,70.4],[73.6,81]])box((a+b)/2,1.54,-49.08,b-a,3.08,.16,'#526973');
+      box(72,2.74,-49,3.2,.68,.46,ink);
+      for(const side of [-1,1])box(72+1.61*side,1.2,-49,.17,2.4,.52,trim);
+      sign(72,-48.754,'B1  /  OFFICE');
+      picture(lettering('EXIT  /  B1','#90ffdf','#1e4148'),87,-.64,-28.824,2.96,.53,0,Math.PI);
+      for(let i=0;i<3;i++)panel(72,.012,-48.4-i*.3,2.86,.012,.13,trim);
       for(const x of [51,63,75]){
         for(const side of [-1,1]){
-          box(x+side*3.78,1.87,-56,4.44,3.74,.18,pineGreen);
+          box(x+side*3.78,1.54,-56,4.44,3.08,.18,pineGreen);
           panel(x+side*3.78,1.26,-55.887,4.44,.06,.04,trim);
         }
-        box(x,3.18,-56,3.12,1.14,.18,ink);
+        box(x,2.74,-56,3.12,.68,.18,ink);
         sign(x,-55.88,x===51?'01  /  COMMS':x===63?'02  /  BRIEFING':'03  /  LOGISTICS');
         for(const z of [-60,-53]){
           for(const dx of [-3,3]){
-            box(x+dx,3.64,z,2.7,.1,.78,ink);
+            box(x+dx,3.03,z,2.7,.1,.78,ink);
             const light=new THREE.Mesh(new THREE.BoxGeometry(2.6,.045,.68),lights);
-            light.position.set(x+dx,3.568,z);root.add(light);
+            light.position.set(px(x+dx),py(2.958),pz(z));root.add(light);
           }
         }
         for(const side of [-1,1]){
@@ -56645,11 +56656,10 @@ const sceneModule = (() => {
         desk(x,z,3.5,1.15);
         for(const side of [-1,1]){
           const sx=x+side*.82;
-          chair(sx,z+1,1);
+          if(x!==72||side!==-1)chair(sx,z+1,1);
           box(sx,1.08,z-.13,.1,.5,.1,ink);
           box(sx,1.4,z-.18,1.02,.65,.115,ink);
-          panel(sx,1.4,z-.116,.94,.57,.02,'#2c7085');
-          for(let j=0;j<4;j++)panel(sx-.14,1.55-j*.105,z-.1,.52+.08*Math.cos(j),.034,.01,j===0?trim:'#a8d5cf');
+          panel(sx,1.4,z-.116,.94,.57,.02,'#06090c');
           panel(sx,.89,z+.29,.68,.034,.23,ink);
         }
       }
@@ -56658,7 +56668,7 @@ const sceneModule = (() => {
         chair(63+k*1.76,-60+side*1.44,side);
         panel(63+k*1.76,.876,-60+side*.57,.42,.01,.28,ivory);
       }
-      box(63,1.96,-63.7,3.92,2.4,.18,ink);
+      box(63,1.76,-63.7,3.92,2.4,.18,ink);
       const plan=painted(512,256,g=>{
         g.fillStyle='#183447';g.fillRect(0,0,512,256);
         g.fillStyle='#f6c96a';g.font='bold 21px sans-serif';g.fillText('B   /   FIELD OPERATIONS',20,30);
@@ -56667,9 +56677,9 @@ const sceneModule = (() => {
         g.strokeStyle='#75e2d8';g.lineWidth=5;g.beginPath();g.moveTo(61,203);g.lineTo(132,203);g.lineTo(132,108);g.lineTo(361,108);g.lineTo(361,70);g.lineTo(437,70);g.stroke();
         g.fillStyle='#f5be52';g.fillRect(428,61,18,18);
       });
-      picture(plan,63,1.96,-63.594,3.7,2.18);
+      picture(plan,78,py(1.76),pz(-63.594),3.7,2.18);
       desk(63,-50.92,5.5,.88);box(63,.52,-51.26,5.5,1.04,.13,pineGreen);
-      picture(lettering('RANGEWORKS','#f7c768'),63,.62,-51.335,2.88,.6,0,Math.PI);
+      picture(lettering('RANGEWORKS','#f7c768'),78,py(.62),pz(-51.335),2.88,.6,0,Math.PI);
       for(const x of [46,48,78,80]){
         box(x,1.16,-49.74,1.66,2.32,.91,ink);
         for(let row=0;row<4;row++){
@@ -56971,6 +56981,7 @@ const localeModule = (() => {
   const fallback = 'zh-CN';
   const dictionaries = {
     'zh-CN': {
+      termUse:"使用终端",termOnline:"系统在线",termModule:"检测到图形模块",termTitle:"开发者终端",termStandard:"标准画质",termExperimental:"实验性画质",termExit:"退出终端",termLoad:"正在加载图形模块",termGranted:"已解锁",
       navigation:'主导航', boardTime:'时间', desktopControls:'键鼠操作', touchControls:'触屏操作',
       title:'RangeWorks · 战术靶场', description:'RangeWorks 是一座程序化建模的 3D 靶场，支持键鼠和触屏游玩。',
       language:'语言', range:'靶场', modes:'训练模式', help:'操作指南', settings:'设置', mute:'静音', unmute:'开启声音', fullscreen:'全屏', exitFullscreen:'退出全屏', fullscreenUnsupported:'当前浏览器不支持全屏',
@@ -56984,10 +56995,12 @@ const localeModule = (() => {
       standby:'靶场待命', active:'训练进行中', pausedStatus:'训练暂停', complete:'训练结束', fatal:'无法启动 3D 画面。请检查浏览器的 WebGL 2 或硬件加速设置，然后刷新页面。', notReady:'3D 未就绪'
     },
     en: {
+      termUse:"Use terminal",termOnline:"System online",termModule:"Graphics module detected",termTitle:"Developer terminal",termStandard:"Standard graphics",termExperimental:"Experimental graphics",termExit:"Exit terminal",termLoad:"Loading graphics module",termGranted:"Unlocked",
       navigation:'Main navigation', boardTime:'Time', desktopControls:'Keyboard and mouse', touchControls:'Touch controls',
       title:'RangeWorks · Tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', quality:'Graphics',lowDetail:'Low poly',highDetail:'High · Realistic', crouch:'Crouch', sprint:'Sprint', slide:'Slide', runButton:'Tap run by the stick', howSlide:'Crouch while sprinting', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Chip run', patrolDesc:'100s to down marked bots, collect 3 chips and reach the rooftop helipad.', huntBot:'Down bot', scanBots:'Turn to scan', collectChip:'Grab chip', evacuate:'Helipad', extracted:'Extracted', failed:'Extraction failed', chipCount:'Chips', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Click right mouse button to toggle', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
     },
     ru: {
+      termUse:"Использовать терминал",termOnline:"Система в сети",termModule:"Графический модуль найден",termTitle:"Терминал разработчика",termStandard:"Обычная графика",termExperimental:"Экспериментальная графика",termExit:"Выйти",termLoad:"Загрузка графического модуля",termGranted:"Разблокировано",
       navigation:'Главное меню', boardTime:'Время', desktopControls:'Клавиатура и мышь', touchControls:'Сенсорное управление',
       title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', quality:'Графика',lowDetail:'Низкополигональная',highDetail:'Высокая', crouch:'Присесть', sprint:'Бег', slide:'Подкат', runButton:'Кнопка у джойстика', howSlide:'Присесть на бегу', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', patrolDesc:'За 100 с сбейте отмеченных роботов, соберите 3 чипа и дойдите до площадки на крыше.', huntBot:'Сбейте бота', scanBots:'Осмотритесь', collectChip:'Взять чип', evacuate:'На крышу', extracted:'Успех', failed:'Неудача', chipCount:'Чипы', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Нажмите ПКМ для переключения', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
     }
@@ -58346,7 +58359,10 @@ const controlsModule = (() => {
 
     camera.addEventListener('weaponswap',()=>aim(false));
     function clearStick() {
-      if(!keys.size&&!slideLeft)motionVelocity.set(0,body.vy,0);
+      if(!keys.size){
+        endSlide();
+        motionVelocity.set(0,body.vy,0);
+      }
       stick.x = 0;
       stick.y = 0;
       stick.pointer = null;
@@ -58378,19 +58394,24 @@ const controlsModule = (() => {
     const runButton=document.getElementById('touch-run');
     const shiftKeys=new Set();
     const WALK=6.75, RUN=10.8, CROUCH=3.375, SLIDE_DURATION=.76;
-    let runToggle=false,slideLeft=0,slideX=0,slideZ=0;
+    let autoStand=false,runToggle=false,slideLeft=0,slideX=0,slideZ=0;
     function running(){return !body.swimming&&!body.crouched && (runToggle||shiftKeys.size>0)}
     function setRun(value){
       runToggle=value;
       runButton.setAttribute('aria-pressed',String(value));
     }
     function endSlide(){
+      if(slideLeft>0&&!body.swimming)autoStand=true;
       slideLeft=0;
       crouchButton.classList.remove('sliding');
     }
     function toggleCrouch(){
       if(body.swimming)return;
-      if(body.crouched){endSlide();setCrouch(false);return}
+      if(body.crouched){
+        if(slideLeft>0)endSlide();
+        else autoStand=true;
+        return;
+      }
       const pace=Math.hypot(motionVelocity.x,motionVelocity.z);
       if(running() && body.grounded && pace>WALK){
         // Lock the world-space travel direction; the camera remains free to aim.
@@ -58399,7 +58420,8 @@ const controlsModule = (() => {
         crouchButton.classList.add('sliding');
         callbacks.onSlide(body.surface==='deck'||body.surface==='step');
       }
-      setRun(false);setCrouch(true);
+      if(!slideLeft)setRun(false);
+      setCrouch(true);
     }
     function jump(){
       if(!enabled || !body.grounded) return;
@@ -58408,7 +58430,7 @@ const controlsModule = (() => {
       body.vy=7.86;
     }
     function reset() {
-      body.swimming=false;body.ladder=null;body.surface=null;body.grounded=true;body.vy=0;body.eye=1.75;setCrouch(false);
+      slideLeft=0;autoStand=false;body.swimming=false;body.ladder=null;body.surface=null;body.grounded=true;body.vy=0;body.eye=1.75;setCrouch(false);
       clearInput();
       camera.rotation.order = 'YXZ';
       camera.rotation.set(-0.025, 0, 0, 'YXZ');
@@ -58637,8 +58659,9 @@ const controlsModule = (() => {
       let forward = -stick.y + Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
       const length = Math.hypot(side, forward);
       walking = length > 0.07;
+      if(!walking&&slideLeft)endSlide();
       if(!walking&&!slideLeft){motionVelocity.set(0,body.vy,0);stride=0}
-      if (!walking && !slideLeft && body.grounded && body.eye===(body.crouched?1:1.75)) return;
+      if (!walking && !slideLeft && !autoStand && body.grounded && body.eye===(body.crouched?1:1.75)) return;
       const startX=camera.position.x,startZ=camera.position.z;
       side = walking ? side/length : 0;
       forward = walking ? forward/length : 0;
@@ -58653,12 +58676,15 @@ const controlsModule = (() => {
       const dx = (sliding?slideX:side*cosine-forward*sine)*step;
       const dz = (sliding?slideZ:-side*sine-forward*cosine)*step;
       const wasCrouched=body.crouched;
+      // Request standing through movePlayer's headroom check; retry under cover.
+      if(autoStand)body.crouched=false;
       let landed=false;
       for(let i=0;i<count;i++){
         const impact=!body.grounded&&body.vy < -2;
         callbacks.movePlayer(camera.position,dx,dz,body,dt/count);
         if(impact&&body.grounded&&(body.surface==='deck'||body.surface==='step'))landed=true;
       }
+      if(!body.crouched)autoStand=false;
       if(body.swimming&&runToggle)setRun(false);
       if(landed){stride=0;callbacks.onStep(true,body.crouched,false,true)}
       const mx=camera.position.x-startX,mz=camera.position.z-startZ;
@@ -58667,8 +58693,8 @@ const controlsModule = (() => {
       motionVelocity.set(mx/divisor,body.vy,mz/divisor);
       walking=distance>1e-5 && body.grounded;
       if(sliding){
-        slideLeft-=dt;
-        if(slideLeft<=0 || !body.grounded || distance<speed*dt*.22)endSlide();
+        if(slideLeft<=dt || !body.grounded || distance<speed*dt*.22)endSlide();
+        else slideLeft-=dt;
       }else if(walking){
         const stepLength=body.crouched?1.38:running()?2.48:1.95;
         stride+=distance;
@@ -58861,7 +58887,7 @@ const uiModule = (() => {
 
   function settingsPanel(settings) {
     return heading(tr('settings'), tr('rangeSettings')) +
-      '<div class="setting-row"><label for="quality">'+tr('quality')+'</label><select id="quality" data-setting="high"><option value="low">'+tr('lowDetail')+'</option><option value="high"'+(settings.high?' selected':'')+'>'+tr('highDetail')+'</option></select></div>'+
+      (settings.unlocked?'<div class="setting-row"><label for="quality">'+tr('quality')+'</label><select id="quality" data-setting="high"><option value="low">'+tr('lowDetail')+'</option><option value="high"'+(settings.high?' selected':'')+'>'+tr('highDetail')+'</option></select></div>':'')+
       slider('volume', tr('volume'), 0, 1, 0.01, settings.volume, formatSetting('volume', settings.volume)) +
       slider('sensitivity', tr('sensitivity'), 0.2, 2, 0.1, settings.sensitivity, formatSetting('sensitivity', settings.sensitivity)) +
       '<div class="setting-row"><label>'+tr('stats')+'<input type="checkbox" data-setting="stats" '+(settings.stats?'checked':'')+'></label></div>'+
@@ -58905,12 +58931,20 @@ const uiModule = (() => {
     const panels = {
       modes: () => modePicker(ctx.round),
       settings: () => settingsPanel(ctx.settings),
+      terminal:()=>'<h2 tabindex="-1" id="panel-title">'+tr('termTitle')+'</h2>'+
+        '<div>&gt; '+tr('termOnline')+'</div><output id="console-status" aria-live="polite">'+tr(ctx.settings.unlocked?'termGranted':'termModule')+'</output>'+
+        '<progress id="console-meter" hidden max="100"></progress><div class="console-menu">'+
+        '<button data-gfx="low" aria-pressed="'+!ctx.settings.high+'">[01]　'+tr('termStandard')+'</button>'+
+        '<button data-gfx="high" aria-pressed="'+ctx.settings.high+'">[02]　'+tr('termExperimental')+'</button>'+
+        '<button data-action="resume">[03]　'+tr('termExit')+'</button></div>',
       help: () => helpPanel(ctx.touch),
       pause: () => heading(modes[ctx.round.mode].name, tr('paused')) +
         actions(primary('resume', tr('resume')), secondary('settings', tr('settings')), secondary('modes', tr('changeMode')), secondary('finish', tr('finish'))),
       results: () => resultPanel(ctx.round),
     };
     if (!panels[panel]) return;
+    dialog.classList.toggle('console',panel==='terminal');
+    dialog.classList.toggle('granted',ctx.settings.unlocked);
     const prefs=document.getElementById('prefs');
     dialog.append(prefs);
     prefs.hidden=panel!=='settings';
@@ -58920,6 +58954,7 @@ const uiModule = (() => {
     content.onclick = event => {
       const button = event.target.closest('button');
       if (!button) return;
+      if(button.dataset.gfx)return ctx.onGraphics(button.dataset.gfx==='high');
       if (button.dataset.mode) return ctx.onSelectMode(button.dataset.mode);
       switch (button.dataset.action) {
         case 'resume': return ctx.onResume();
@@ -59070,12 +59105,11 @@ function createMiniMap(solids,camera,patrol){
   const base=document.createElement('canvas');
   base.width=canvas.width=672;base.height=canvas.height=368;
   const g=base.getContext('2d'),ctx=canvas.getContext('2d');
-  const X=x=>(x+36)*3.38,Z=z=>(z+64)*3.25+69;
+  const X=x=>(x+36)*3.38,Z=z=>(z+52)*4+56;
   const zones=[[-33,32.8,'A','#304844'],[32.8,92.8,'B','#2c4050'],[92.8,156,'C','#694426']];
   g.fillStyle='#0e191d';g.fillRect(0,0,672,368);
-  g.fillStyle='#305e61';g.fillRect(X(45),Z(-64),3.38*36,15*3.25);
   for(const [a,b,letter,tint] of zones){
-    g.fillStyle=tint;g.fillRect(X(a),Z(-49),3.38*(b-a),234);
+    g.fillStyle=tint;g.fillRect(X(a),Z(-49),3.38*(b-a),288);
   }
   g.strokeStyle='#aecdc31c';g.lineWidth=1;
   for(let x=-30;x<=128;x+=10){g.beginPath();g.moveTo(X(x),Z(-49));g.lineTo(X(x),356);g.stroke()}
@@ -59086,19 +59120,15 @@ function createMiniMap(solids,camera,patrol){
     g.fillStyle=s.surface==='deck'||s.surface==='step'?'#92b6cd':'#87928a';
     g.beginPath();for(const p of s.hull)g.lineTo(X(p.x),Z(p.z));g.closePath();g.fill();
   }
-  g.strokeStyle='#dee6d4';g.lineWidth=4;g.strokeRect(X(-33),Z(-49),X(156)-X(-33),234);
-  g.strokeRect(X(45),Z(-64),X(81)-X(45),15*3.25);
-  for(const x of [54,72]){g.fillStyle='#5af4d6';g.fillRect(X(x)-6,Z(-49)-5,12,10)}
-  g.fillStyle='#092b31';g.fillRect(X(63)-43,Z(-57)-12,86,24);
-  g.fillStyle='#a6fff3';g.font='bold 19px monospace';g.fillText('OFFICE',X(63)-34,Z(-57)+7);
-  g.fillStyle='#226077';g.fillRect(X(133),Z(-49),X(156)-X(133),234);
+  g.strokeStyle='#dee6d4';g.lineWidth=4;g.strokeRect(X(-33),Z(-49),X(156)-X(-33),288);
+  g.fillStyle='#226077';g.fillRect(X(133),Z(-49),X(156)-X(133),288);
   g.fillStyle='#e1bb84';
-  for(const z of [-25,-1])g.fillRect(X(133),Z(z-2),X(145)-X(133),13);
+  for(const z of [-25,-1])g.fillRect(X(133),Z(z-2),X(145)-X(133),16);
   g.fillStyle='#ffdb54';
   for(const z of [-27,-23,-3,1])g.fillRect(X(141.5)-4,Z(z)-3,8,6);
   for(const x of [32.8,92.8]){
     for(const [a,b] of [[-49,-43],[-37,-19],[-13,5],[11,23]]){
-      g.fillStyle='#e8e9d6';g.fillRect(X(x)-2,Z(a),4,(b-a)*3.25);
+      g.fillStyle='#e8e9d6';g.fillRect(X(x)-2,Z(a),4,(b-a)*4);
     }
     for(const z of [-40,-16,8]){
       g.strokeStyle=x>90?'#ffb446':'#b2f0e1';g.lineWidth=6;
@@ -59107,6 +59137,11 @@ function createMiniMap(solids,camera,patrol){
   }
   g.strokeStyle='#7affda';g.lineWidth=4;g.setLineDash([6,5]);
   g.beginPath();g.moveTo(X(75),Z(-25));g.lineTo(X(105.56),Z(-25));g.stroke();g.setLineDash([]);
+  g.fillStyle='#12343ae8';g.fillRect(X(60),Z(-43.58),36*3.38,60);
+  g.strokeStyle='#7affda';g.lineWidth=3;
+  g.strokeRect(X(60),Z(-43.58),36*3.38,60);
+  g.beginPath();g.moveTo(X(87),Z(-32));g.lineTo(X(87),Z(-25));g.stroke();
+  g.fillStyle='#a6fff3';g.font='bold 21px monospace';g.fillText('OFFICE',X(78)-38,Z(-36)+5);
   for(const x of [75,105.56]){
     g.fillStyle='#113b40';g.fillRect(X(x)-15,Z(-25)-13,30,26);
     g.fillStyle='#8affda';g.font='bold 20px monospace';g.fillText('B1',X(x)-12,Z(-25)+7);
@@ -59933,6 +59968,8 @@ function createDetail(T,renderer,scene,camera,range){
         float lit=0.;
         for(int i=0;i<14;i++){
           vec3 q=start+delta*((float(i)+jitter)/14.);
+          vec3 sampleWorld=viewWorld[3].xyz+dir*len*((float(i)+jitter)/14.);
+          if(sampleWorld.y<0.&&sampleWorld.x>59.7&&sampleWorld.x<106.&&sampleWorld.z< -21.1&&sampleWorld.z> -44.)continue;
           if(all(greaterThan(q,vec3(0.)))&&all(lessThan(q,vec3(1.))))
             lit+=step(q.z-.001,unpackRGBAToDepth(texture2D(shadowTex,q.xy)));
         }
@@ -60318,7 +60355,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     } else {
       v.y -= 20*dt;
       mesh.position.addScaledVector(v,dt);
-      const floorY=baseHeight(mesh.position.x,mesh.position.z)+.04;
+      const floorY=baseHeight(mesh.position.x,mesh.position.z,mesh.position.y)+.04;
       if (mesh.position.y<=floorY && v.y<0) {
         mesh.position.y=floorY;
         v.y = p.bounced ? 0 : -v.y*.23;
@@ -60421,10 +60458,10 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   document.querySelector('.arsenal').addEventListener('contextmenu',e=>e.preventDefault());
   const audio = createAudio();
   let detail;
-  const settings = {volume:.65,sensitivity:1,high:false,stats:true};
+  const settings = {volume:.65,sensitivity:1,high:false,unlocked:false,stats:true};
   try {
     const stored = JSON.parse(localStorage.getItem('rangeworks-settings') || '{}');
-    settings.high=stored.high===true;settings.stats=stored.stats!==false;
+    settings.unlocked=stored.unlocked===true;settings.high=settings.unlocked&&stored.high===true;settings.stats=stored.stats!==false;
     document.body.classList.toggle("hide-stats",!settings.stats);
     if (Number.isFinite(stored.volume)) settings.volume = Math.max(0,Math.min(1,stored.volume));
     if (Number.isFinite(stored.sensitivity)) settings.sensitivity = Math.max(.2,Math.min(2,stored.sensitivity));
@@ -60478,7 +60515,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   function applySetting(key,value) {
     settings[key] = value;
     if(key==='stats')document.body.classList.toggle('hide-stats',!value);
-    if(key==='high')detail.set(value);
+    if(key==='high')detail.set(settings.unlocked&&value);
     if (key === 'volume') setSoundButton();
     if (key === 'sensitivity') controls?.setSensitivity(value);
     try { localStorage.setItem('rangeworks-settings',JSON.stringify(settings)); } catch {}
@@ -60506,17 +60543,95 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     hydrateIcons(byId('fullscreen'));
   });
 
+  let terminal,loadJob=0;
+  const interact=byId('use-terminal');
+  function installTerminal(T){
+    const screen=document.createElement('canvas');screen.width=768;screen.height=448;
+    const g=screen.getContext('2d'),map=new T.CanvasTexture(screen);
+    map.colorSpace=T.SRGBColorSpace;
+    const display=new T.Mesh(new T.PlaneGeometry(.92,.55),new T.MeshBasicMaterial({map,toneMapped:false}));
+    display.position.set(86.18,-1.96,-40.08);
+    const led=new T.Mesh(new T.BoxGeometry(.025,.012,.009),new T.MeshBasicMaterial());
+    led.position.copy(display.position);led.position.add(new T.Vector3(.392,-.283,.006));
+    scene.add(display,led);
+    function paint(){
+      const gold=settings.unlocked,ink=gold?'#ffd069':'#76ffb0';
+      g.fillStyle=gold?'#201909':'#03241a';g.fillRect(0,0,768,448);
+      g.strokeStyle=ink;g.lineWidth=3;g.strokeRect(20,20,728,408);
+      g.fillStyle=ink;g.font='bold 31px monospace';g.fillText('RW   /   SYS.07',52,80);
+      g.fillRect(52,107,664,2);g.font='bold 51px monospace';
+      g.fillText(tr(gold?'termGranted':'termOnline'),52,224,660);
+      g.font='30px monospace';g.fillText('> '+tr('termModule'),52,298,664);
+      g.fillRect(55,359,28,13);g.fillStyle='#0002';
+      for(let y=0;y<448;y+=6)g.fillRect(0,y,768,2);
+      map.needsUpdate=true;
+      interact.textContent=(controls?.touch?'':'[E]  ')+tr('termUse');
+    }
+    const aim=new T.Raycaster(),middle=new T.Vector2();
+    function reachable(){
+      if(state!=='playing'||panel||camera.position.z<=display.position.z||camera.position.distanceTo(display.position)>1.5)return false;
+      camera.updateMatrixWorld();display.updateMatrixWorld();
+      aim.setFromCamera(middle,camera);
+      const hit=aim.intersectObject(display,false)[0];
+      return !!hit&&!range.blocked(aim.ray,hit.distance-.045);
+    }
+    function enter(){
+      if(!reachable())return;
+      interact.hidden=true;audio.unlock();audio.beep();openPanel('terminal');
+    }
+    interact.onclick=enter;
+    window.addEventListener('keydown',event=>{
+      if(event.repeat||event.ctrlKey||event.metaKey||event.altKey)return;
+      if(event.code==='KeyE')enter();
+      else if(panel==='terminal'&&/^Digit[123]$/.test(event.code)){
+        event.stopImmediatePropagation();event.preventDefault();
+        modal.querySelectorAll('.console-menu button')[Number(event.code.slice(-1))-1]?.click();
+      }
+    },true);
+    paint();
+    return {paint,update(now){
+      led.material.color.setHex(settings.unlocked?0xffb52b:now%1200<720?0x66ffa3:0x093422);
+      interact.hidden=!reachable();
+    }};
+  }
+  function runTerminal(high){
+    if(panel!=='terminal'||loadJob)return;
+    const status=byId('console-status'),meter=byId('console-meter');
+    const finish=()=>{
+      if(high)settings.unlocked=true;
+      applySetting('high',high);
+      terminal.paint();audio.beep();
+      modal.classList.toggle('granted',settings.unlocked);
+      status.textContent=tr(high?'termGranted':'lowDetail');
+      modal.querySelectorAll('[data-gfx]').forEach(b=>{
+        b.disabled=false;b.setAttribute('aria-pressed',String((b.dataset.gfx==='high')===high));
+      });
+      modal.querySelector('[data-action=resume]').focus({preventScroll:true});
+    };
+    if(!high){meter.hidden=true;finish();return}
+    audio.beep();meter.hidden=false;meter.value=0;
+    modal.querySelectorAll('[data-gfx]').forEach(b=>b.disabled=true);
+    const began=performance.now();
+    function load(now){
+      const pct=Math.min(100,Math.floor((now-began)/13));
+      meter.value=pct;status.textContent=tr('termLoad')+' '+pct+'%';
+      if(pct<100)loadJob=requestAnimationFrame(load);
+      else{loadJob=0;finish()}
+    }
+    loadJob=requestAnimationFrame(load);
+  }
   function openPanel(name) {
     if (!panel) returnState = state;
     panel = name;
     if (state === 'playing') setState('paused');
     showPanel(name,{
       round,settings,touch:controls?.touch || matchMedia('(pointer:coarse)').matches,
-      onSelectMode:mode => {hideDialog();prepareRound(mode)},onSetting:applySetting,onResume:closePanel,
+      onSelectMode:mode => {hideDialog();prepareRound(mode)},onSetting:applySetting,onGraphics:runTerminal,onResume:closePanel,
       onRestart:() => startRound(round.mode),onFinish:finishRound,onPanel:openPanel
     });
   }
   function hideDialog() {
+    cancelAnimationFrame(loadJob);loadJob=0;
     panel = null;
     if (modal.open) modal.close();
   }
@@ -60621,6 +60736,22 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(59,1,.035,430);
     scene.add(camera);
+    // Suppress solar lighting beneath the slab, leaving daylight at both stairs.
+    THREE.ShaderChunk.lights_fragment_begin=THREE.ShaderChunk.lights_fragment_begin.replace(
+      'getDirectionalLightInfo( directionalLight, directLight );',
+      `getDirectionalLightInfo( directionalLight, directLight );
+      {
+        vec3 wp=cameraPosition+geometryPosition*mat3(viewMatrix);
+        if(wp.y<-.04 && wp.x>59.7 && wp.x<106. && wp.z< -21.1 && wp.z> -44.){
+          float daylight=(1.-smoothstep(1.1,1.56,abs(wp.z+25.)))*smoothstep(6.7,9.5,abs(wp.x-90.28));
+          directLight.color*=daylight;
+          float dx=wp.z> -28.58 ? mod(wp.x-82.,4.)-2. : mod(wp.x,6.)-3.;
+          float dz=wp.z> -28.58 ? wp.z+25. : min(abs(wp.z+39.58),abs(wp.z+32.58));
+          vec3 ceiling=vec3(-dx,max(.12,-.35-wp.y),-dz);
+          float pool=max(.0,dot(geometryNormal,mat3(viewMatrix)*normalize(ceiling)));
+          reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.58,.82,.93)*pool/(1.+.18*dot(ceiling,ceiling));
+        }
+      }`);
     range = createRange(THREE,scene);
     grenade = createGrenade(THREE,scene,(origin,radius)=>{
       audio.explosion();
@@ -60661,6 +60792,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       onPause:() => { if (state === 'playing') openPanel('pause'); },
       onFire:held => { firing=held; if(held)shoot(); },onADS:value => {ads=value;},onReload:reload,onEquip:equip
     });
+    terminal=installTerminal(THREE);
     raycaster = new THREE.Raycaster(); center = new THREE.Vector2(0,0);
     controls.setSensitivity(settings.sensitivity);
     resize();
@@ -60719,7 +60851,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       const zoom = weapons.adsAmount;
       viewport.classList.toggle('aiming',zoom>.6);
       updateCompass(camera.rotation.y);
-      drawMap(now);
+      drawMap(now);terminal.update(now);
       steadyPosition.copy(camera.position);
       if (state==='playing' && grenade.shake>.001) {
         camera.position.addScaledVector(centerShake.randomDirection(),grenade.shake);
@@ -60733,6 +60865,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     frame(performance.now());
   }
   function applyLanguage() {
+    terminal?.paint();
     localeModule.applyStatic();
     setSoundButton();
     updateFullscreenLabel();

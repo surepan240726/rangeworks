@@ -55210,10 +55210,11 @@ const collisionModule = (() => {
       const height=body.eye+.1;
       // Every tread on one flight shares a single continuous walking plane.
       // Meet the landing when the leading edge of the player reaches the deck.
-      function top(shape){
+      const startX=position.x;
+      function top(shape,x=position.x){
         const r=shape.ramp;
         if(!r)return shape.highY;
-        const progress=((position.x-r.x)*r.dir+(r.underground?0:RADIUS))/r.run;
+        const progress=((x-r.x)*r.dir+(r.underground?0:RADIUS))/r.run;
         return r.y+r.rise*Math.max(0,Math.min(1,progress));
       }
       const climb=shape=>body.grounded && shape.surface==='step' ? .13 : 0;
@@ -55263,16 +55264,19 @@ const collisionModule = (() => {
         return;
       }
       body.swimming=false;
+      const next=feet+body.vy*dt-9*dt*dt;
       let floor=water?-20:baseHeight(position.x,position.z,feet), ceiling=Infinity, surface=null;
       for(const shape of nearby(position.x,position.z,0,0)){
         if(!penetration(shape,position.x,position.z)) continue;
         const level=top(shape);
-        if(level<=feet+EPS+climb(shape) && level>floor){
+        // Test crossing against the moving contact point on the continuous slope.
+        // A jump uphill can finish above the old plane but below the new one.
+        const crossed=shape.ramp && feet>=top(shape,startX)-EPS && next<=level+EPS;
+        if((crossed || level<=feet+EPS+climb(shape)) && level>floor){
           floor=level;surface=shape.surface;
         }
         if(shape.lowY>=feet+height-EPS) ceiling=Math.min(ceiling,shape.lowY-height);
       }
-      const next=feet+body.vy*dt-9*dt*dt;
       body.vy-=18*dt;
       const descending=body.grounded && (body.surface==='step'||surface==='step') && feet-floor<=.13;
       body.grounded=descending || next<=floor+EPS;

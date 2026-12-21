@@ -55377,7 +55377,16 @@ function clearSegment(range,origin,end){
   const direction=end.clone().sub(origin),dist=direction.length();
   return dist<.001 || !range.blocked({origin,direction:direction.normalize()},dist-.001);
 }
+// One surveyed perimeter for terrain, collision and the tactical map.
+const perimeter=[
+ [256.2,-49],[245,-53],[229,-51],[219,-59],[199,-59],[186,-49],[167,-53],[150,-48],
+ [134,-55],[119,-55],[105,-49],[79,-51],[67,-60],[47,-56],[33,-49],[-33,-49],
+ [-42,-39],[-40,-25],[-47,-14],[-41,1],[-39,13],[-26,19],[-13,27],[8,27],
+ [22,19],[34,24],[51,30],[67,26],[77,22],[95,23],[113,34],[129,33],[145,23],
+ [164,26],[181,22],[194,30],[212,28],[225,21],[238,26],[256.2,23]];
+const portLoops=[[164,-36],[174,10],[187,-14],[208,-39],[201,12],[218,-12],[240,-37],[239,11]];
 function inSea(x,z){
+  if(x>240&&Math.abs(z+13)<7)return true;
   return x>256.2 && !(x<=268.2 && (Math.abs(z+25)<=2 || Math.abs(z+1)<=2));
 }
 function baseHeight(x,z,y=0){
@@ -55387,7 +55396,7 @@ function baseHeight(x,z,y=0){
 }
 const rescueBuoy={x:277.2,z:-13,y:-1.18};
 const helipad={x:66,z:-13,y:5.88,r:3.65};
-const patrolBlocks=[-37,-13,11].flatMap(z=>[45,64,83].map(x=>[x,z]));
+const patrolBlocks=[[45,-37],[64,-37],[45,-13],[64,-13],[83,-13],[45,11],[64,11],[83,11],[101,-37],[101,-13],[101,11],[119,-37],[119,11],[141,11]];
 // scene.js
 const sceneModule = (() => {
   const { createRangeCollision } = collisionModule;
@@ -55463,6 +55472,11 @@ const sceneModule = (() => {
       transform.updateMatrix();
       const matrix = transform.matrix.clone();
       batches.get(key).items.push([matrix, color, finishKind]);
+      if(solid===true){
+        if(finishKind==='worn_planks')solid='wood';
+        else if(finishKind==='rust_coarse_01')solid='metal';
+        else if(shape==='tire'||shape==='cloud')solid='soft';
+      }
       if (solid) collision.add(geometries[shape], matrix,solid);
     }
     function box(x,y,z,w,h,d,color,rx=0,ry=0,rz=0,casts=true) {
@@ -55591,12 +55605,12 @@ const sceneModule = (() => {
       part('fir',x,y+height*.61,z,radius*.76,height*.51,radius*.76,colors[1],0,angle+.8,0,!distant,reachesYard);
       part('fir',x,y+height*.805,z,radius*.48,height*.40,radius*.48,colors[2],0,angle+.27,0,!distant,reachesYard);
     }
-    for(let i=0;i<165;i++)pine(between(-89,89),between(-77,-54),between(5.5,14),true);
+    for(let i=0;i<165;i++)pine(between(-89,89),between(-79,-66),between(5.5,14),true);
     for(const side of [-1,1]){
-      for(let i=0;i<50;i++)pine(side*between(34,49)+(side>0?98:0),between(-58,33),between(6,13),true);
-      for(let i=0;i<6;i++)pine(side*between(34,37)+(side>0?98:0),between(-35,22),between(8,14));
+      for(let i=0;i<50;i++)pine(side*between(52,64)+(side>0?98:0),between(-58,33),between(6,13),true);
+      for(let i=0;i<6;i++)pine(side*between(49,50)+(side>0?98:0),between(-35,22),between(8,14));
     }
-    for(let i=0;i<41;i++)pine(between(-46,46),between(28,45),between(6,13),true);
+    for(let i=0;i<41;i++)pine(between(-46,46),between(36,48),between(6,13),true);
 
     // The concrete and hard-packed gravel carry low-contrast facets, seams and paint.
     const groundTexture=painted(1536,1536,(g,c)=>{
@@ -55670,11 +55684,6 @@ const sceneModule = (() => {
       wb(-1.55,3.44,.337,.12,.12,.015,'#8e9388');
     }
     for(let i=0;i<11;i++)wallBay(-30+i*6,northWallZ,0,i);
-    for(let i=0;i<12;i++){
-      wallBay(-wallX,-46+i*6,halfPi,i);if(i%4!==1)wallBay(wallX,-46+i*6,-halfPi,i);
-    }
-    for(let i=0;i<11;i++)wallBay(-30+i*6,southWallZ,Math.PI,i);
-
     // Far wall lane numerals, corner chevrons and maintenance gantry.
     const numberSign=lettering('01','#d9d6bc');
     picture(numberSign,-20.8,2.05,-48.62,5,2.8);
@@ -55690,7 +55699,7 @@ const sceneModule = (() => {
       picture(tex,x,2.52,z,2.3,1.05,0,ry);
     }
     cautionSign(-28.1,-48.63);cautionSign(27,-48.63);
-    cautionSign(-32.4,-22,halfPi);
+
 
     const boardX=-.7, boardZ=-46.7, boardY=7.75;
     for(const side of [-1,1]){
@@ -55959,64 +55968,92 @@ const sceneModule = (() => {
       sub(x,-2.22,z,1.48,2.28,1.18,'#253947');
       for(let j=0;j<4;j++)sub(x,-1.42-j*.38,z,1.51,.09,1.21,'#5ec1bf');
     }
-    for(let i=0;i<37;i++){
-      wallBay(36+6*i,northWallZ,0,i);
-      wallBay(36+6*i,southWallZ,Math.PI,i);
+    // Retaining faces and exposed mountain outcrops follow the same survey.
+    for(let i=1;i<perimeter.length;i++){
+      const [a,b]=perimeter[i-1],[c,d]=perimeter[i];
+      if(a===33&&c===-33)continue; // numbered backstop
+      const dx=c-a,dz=d-b,len=Math.hypot(dx,dz),ang=-Math.atan2(dz,dx);
+      const n=Math.ceil(len/5.8),rocky=(a+c)/2<36||i===12||i===13||i===28||i===29;
+      for(let j=0;j<n;j++){
+        const t=(j+.5)/n,x=a+t*dx,z=b+t*dz,w=len/n;
+        const ux=-dz/len,uz=dx/len;
+        if(rocky){
+          const h=4.4+2.5*Math.sin(x*.3+z*.49)**2;
+          box(x,1.5,z,w+.35,3,.75,'#606858',0,ang);
+          part('rock',x+ux*1.6,1.45,z+uz*1.6,w*.96,h,4.2,j%2?'#737969':'#626a61',.06,ang,.16);
+          part('rock',x+ux*4,h*.4,z+uz*4,w*1.3,h*1.2,4.3,'#6d786f',.12,ang,.03,true,false);
+          for(let k=0;k<3;k++)part('fir',x+ux*6,h+1+k*1.8,z+uz*6,2.75-k*.64,4,2.75-k*.64,foliage[i%3][k],0,ang,0,true,false);
+        }else{
+          const col=i%3?'#636f74':'#757a76';
+          box(x,1.9,z,w+.19,3.8,.64,col,0,ang);
+          box(x,3.82,z,w+.18,.14,.81,steel,0,ang);
+          box(x-dx/(2*n),2,z-dz/(2*n),.36,4,.96,'#454f54',0,ang);
+          part('box',x-ux*.33,.79,z-uz*.33,w,.18,.04,x>153?'#de894e':'#8bbdbc',0,ang,0,false,false);
+        }
+      }
     }
-    for(let i=0;i<12;i++){
-      if(i%4!==1)wallBay(152.8,-46+6*i,-halfPi,i);
-
+    // Fill the irregular outer aprons without paving over the basement openings.
+    pavement(-49,-35,-52,31,0xe0d0b2);
+    pavement(-35,35,25.5,32,0xe0d0b2);
+    pavement(35,245,-62,-51,0xabb6ba);
+    pavement(35,245,25,36,0xabb6ba);
+    pavement(245,256.2,-55,-51,0xc8b8a1);
+    pavement(245,256.2,25,28,0xc8b8a1);
+    for(const [x,z] of [[55,-52],[118,26],[125,28],[210,-51],[200,24]]){
+      crate(x,0,z,1.9,.13);crate(x+2.31,0,z-.17,1.55,-.07);
+      crate(x,1.9,z,1.28,.15);
     }
-    for(let i=0;i<45;i++)pine(between(47,250),between(28,40),between(6,14),true);
+    // Stone shoulders mark the passes rather than a dividing wall.
+    for(const [x,z,w] of [[29,-43,4],[31,-31,3.3],[29,-11,4],[33,15,4]]){
+      part('rock',x,.4,z,w,4.2,w*1.31,'#6d7769',.08,.32,.14);
+      part('rock',x+1,.1,z+2.7,w*.84,2.1,w,'#808275',.16,.77,0);
+    }
+    function roadSign(x,z,label,angle,tint){
+      if(angle<0)for(const side of [-1,1])box(x,1.7,z+side*1.38,.13,3.4,.13,steel);
+      if(angle<0)box(x,2.85,z,.17,1.24,3.49,steel);
+      picture(lettering(label,'#ffefd4',tint),x+Math.sin(angle)*.095,2.85,z,3.38,1.13,0,angle);
+    }
+    roadSign(32,-21,'B  /  DEPOT',-halfPi,'#225163');
+    roadSign(32,-21,'A  /  RANGE',halfPi,'#2e6048');
+    roadSign(152,-29,'C  /  PORT',-halfPi,'#a3441d');
+    roadSign(152,-29,'B  /  DEPOT',halfPi,'#225163');
+    for(let i=0;i<45;i++)pine(between(47,250),between(40,51),between(6,14),true);
     pavement(133,152.8,-51,25,0xcbdfff);
     pavement(152.8,207,-51,25,0xf7c8b3);
-    pavement(207,256.2,-51,25,0xf7c8b3);
-    // Sector C: loading cranes, open freight lanes and a container maze.
-    for(const z of [-40,-16,8]){
-      box(152.8,5.8,z,.72,4.3,6.3,'#df7029');
-      picture(lettering('C','#fff9dd','#bd501f'),152.41,6.2,z,6,3,0,-halfPi);
-      picture(lettering('B   /   DEPOT','#fff9dd','#325569'),153.19,5.9,z,6,1.7,0,halfPi);
-      for(let j=0;j<3;j++)for(const side of [-1,1]){
-        part('box',146+j*1.65,.012,z+side*.44,1.38,.012,.23,'#ffbd54',0,side*.72,0,false,false);
-      }
-      picture(lettering('C  /  HARBOR','#ffcf78'),152.41,4.12,z,5.7,.9,0,-halfPi);
-      for(const sign of [-1,1]){
-        box(152.8,1.85,z+sign*3,.85,3.7,.34,'#e39e38');
-        for(let k=0;k<4;k++)box(152.8,.5+k*.77,z+sign*3,.9,.29,.37,'#374446');
-      }
-    }
-    for(const z of [-37,-13,11]){
+    pavement(207,240,-51,25,0xf7c8b3);
+    pavement(240,256.2,-51,-20,0xf7c8b3);
+    pavement(240,256.2,-6,25,0xf7c8b3);
+    // Maintenance sidings terminate at the inspection gantry.
+    for(const z of [-13]){
       for(const side of [-1,1]){
         box(101+side*4,3.45,z,1,6.9,.85,'#cd7237');
         box(101+side*4,.5,z,1.55,1,1.8,'#495a63');
         box(101+side*4,6.9,z,1,.65,8,'#704830');
-        crate(101+side*2.5,0,z+3+side*1.25,1.3);
       }
       box(101,7.42,z,11,.76,1.3,'#f2ac47');
       box(101,6.8,z,2,.56,1.5,'#31434d');
       box(101,5.74,z,.08,1.65,.08,'#374446');
       box(101,4.84,z,.64,.35,.64,'#ec9535');
-      if(z!==-13)container(119,0,z-.25,9,.06,['#ae5534','#7b3424','#e39a59'],'B / 07');
-      container(119,0,z+3.6,9,0,ochre,'B / 08');
-      if(z!==-13)container(119,3.09,z-.25,9,.06,pale,'TRANSFER');
-      for(let x=95;x<128;x+=3)paintedStripe(x,.01,z,1.5,.012,.12,'#ffe5a5');
+      for(const side of [-1,1])picture(lettering('B  /  07','#172e37','#f2ac47'),101,7.42,z+side*.66,2,.62,0,side>0?0:Math.PI);
     }
-    for(const x of [109,111])paintedStripe(x,.01,-13,.14,.012,70,'#677476');
+    for(let z=-19;z<16;z+=.83)paintedStripe(101,.008,z,3.2,.018,.19,'#655949');
+    for(const x of [100,102])paintedStripe(x,.026,-1.8,.104,.02,36,'#87908d');
     const blue=['#497482','#355764','#82a9ae'];
-    for(const z of [-40,-16,8]){
-      for(const side of [-1,1]){
-        box(32.8,2.4,z+side*3,.82,4.8,.42,'#424d50');
-        for(let j=0;j<4;j++)box(32.8,.5+j*.72,z+side*3,.86,.33,.46,'#efae36');
+    // Visible surface paint follows the service road, never the open stair wells.
+    function depotLane(points,width){
+      for(let i=1;i<points.length;i++){
+        const [a,b]=points[i-1],[x,z]=points[i],dx=x-a,dz=z-b;
+        const n=Math.hypot(dx,dz),yaw=-Math.atan2(dz,dx);
+        part('box',(x+a)/2,-.005,(z+b)/2,n+.3,.016,width,'#64747a',0,yaw,0,false,false);
+        for(let t=1.3;t<n-.35;t+=3.4){
+          part('box',a+dx*t/n,.012,b+dz*t/n,1.2,.01,.085,'#e0bc67',0,yaw,0,false,false);
+        }
       }
-      box(32.8,4.4,z,.7,1.05,6.4,'#293940');
-      picture(lettering('B   /   DEPOT','#ffcc62'),32.42,4.4,z,5,1,0,-halfPi);
-      picture(lettering('A   /   RANGE'),33.18,4.4,z,5,1,0,halfPi);
-      for(let x=35;x<92;x+=4)paintedStripe(x,.004,z,2,.008,.12,'#f0d491');
     }
-    for(const x of [54,73]){
-      paintedStripe(x,.001,-13,5,.01,70,'#85857b');
-      for(let z=-46;z<23;z+=4)paintedStripe(x,.012,z,.12,.01,1.8,'#f5d492');
-    }
+    depotLane([[35,-15],[49,-15],[54.5,-10],[54.5,-1],[94,-1],[110,-8],[122,-8],[133,-2],[151,-2]],4.6);
+    depotLane([[109,-47],[109,-30],[110,-8],[119,4],[131,11],[150,11]],4.1);
+    depotLane([[54,-46],[54,-30],[54.5,-10]],4.1);
+    depotLane([[109,-25],[136,-25],[148,-19]],4.2);
     // Two freight bridges, a crosswalk and a raised observation deck.
 
     function deck(x,y,z,w,d){
@@ -56083,6 +56120,8 @@ const sceneModule = (() => {
         box(63,3.34,edge,40,.19,.25,warning);
         if((z===-25&&sign===1)||(z===-1&&sign===-1)){
           rail(48,3.6,edge,10,false);rail(69.5,3.6,edge,27,false);
+        }else if(z===-25&&sign===-1){
+          rail(52.75,3.6,edge,19.5,false);rail(74.25,3.6,edge,17.5,false);
         }else rail(63,3.6,edge,40,false);
       }
     }
@@ -56132,88 +56171,74 @@ const sceneModule = (() => {
         lamp.position.set(x,hy+.2,z);root.add(lamp);
       }
     }
-    for(const [x,z,angle] of [[54.5,-39,.24],[54.5,-32,-.24],[73.5,6,.2],[73.5,14,-.2],[54.5,9,.3],[73.5,-35,-.24]]){
-      box(x,.86,z,.55,1.72,4.2,'#768479',0,angle);
-      box(x,1.77,z,.62,.1,4.24,warning,0,angle);
-      crate(x+1,0,z,.82,angle);
-    }
-    for(const z of [-25,-1]){
-      box(152.8,5.12,z,.42,2,14,'#52636a');
-      box(152.8,6.17,z,.5,.1,14,warning);
-    }
-    // Keep all patrol lanes clear around the central structures.
-    patrolBlocks.forEach(([x,z],i)=>{
-      const code='B0'+(i+1);
-      if(i===2)z+=1.1;
-      if(i===0){x-=.8;z+=1.4}
-      if(i===2){
-        // North relay: tapered red-and-white mast with a directional antenna.
-        box(x,.58,z,5,1.16,5,'#616d70');
-        for(let level=0;level<6;level++){
-          const width=1.7-level*.21;
-          box(x,2.15+2*level,z,width,2,width,level%2?'#f2e6ca':'#c64c2b');
-          box(x,3.14+2*level,z,width+.22,.13,width+.22,'#394957');
-        }
-        for(const side of [-1,1]){
-          box(x+side*1.35,11.6,z,.48,2.7,.42,'#e5dcc0');
-          box(x+side*.78,11.5,z,1.56,.22,.22,'#394957');
-          box(x+side*3.3,1.3,z,1.4,2.6,3.6,'#567783');
-          for(let j=0;j<5;j++)box(x+side*4.02,.9+j*.23,z,.1,.1,2.8,'#29383a');
-        }
-        box(x,13.5,z,.38,.6,.38,'#ffad38');
-      }else if(i===6){
-        // South power yard with paired turbine tanks.
-        for(const side of [-1,1]){
-          const tx=x+side*2.55;
-          part('cylinder',tx,3,z,1.96,6,1.96,'#527e84');
-          for(const y of [.38,4.9,5.55])part('cylinder',tx,y,z,2,.32,2,'#efc373');
-          part('cylinder',tx,6.32,z,1.32,.65,1.32,'#33434b');
-          box(tx,1.7,z+2.05,1.5,3.4,.3,'#293f46');
-          picture(lettering(side<0?'01':'02'),tx,2.4,z+2.21,1.3,.72);
-        }
-        box(x,6.7,z,5.4,.42,.55,'#ffb254');
-        bags(x,z-4,6);
-      }else if(i===8){
-        // Recessed loading bay and two offset cover lines.
-        container(x-3,0,z+2,7,halfPi,blue,code);
-        bags(x+2,z+.8,5,.55,4);crate(x+3,0,z+5,1.2);
-      }else if(i===4 || i===0){
-
-        // Open-sided freight sheds with a clerestory and numbered fascia.
-        for(const s of [-1,1]){
-          for(const t of [-1,1]){
-            box(x+s*4,2.35,z+t*4,.36,4.7,.36,'#374950');
-            box(x+s*4,.56,z+t*4,.52,1.12,.52,'#e5a638');
-          }
-          box(x+s*4,4.15,z,.33,1.1,8.6,'#325460');
-          picture(lettering(code),x+s*4.19,4.15,z,3,1,0,s*halfPi);
-          box(x,4.18,z+s*4,8.6,1,.4,'#486975');
-        }
-        box(x,4.8,z,9.6,.26,9.6,'#283d45');
-        box(x,5.28,z,3,.76,7,'#9cbec4');
-        box(x,5.74,z,3.6,.18,7.5,'#334549');
-        crate(x+2,0,z+2,1.1);crate(x-2,0,z-2,1.25);
-      }else if(i===5){
-        container(x,0,z+2.8,9,.13,blue,code);
-        container(x,3.09,z+2.8,9,.13,pale,'DEPOT');
-        bags(x+3,z-.3,4,-.25);
-      }else if(i===1){
-        container(x-3.6,0,z+1,8,halfPi,blue,code);
-        container(x+1.6,0,z+4.3,6.6,.05,olive,'ALPINE');
-        crate(x+3,0,z-2,1.3);
-      }else if(i===3){
-        container(x,0,z+2.6,8,-.3,blue,code);
-        bags(x-1,z-1,6,.28);crate(x+4,0,z-3,1.2);
-      }else if(i===7){
-        container(x,0,z,9,.77,blue,code);
-        bags(x+3,z+4,4,.35);tires(x-4,z-4,4);
-      }else{
-        for(const s of [-1,1]){
-          bags(x,z+s*3,5,0,3);crate(x+s*3,0,z,1.15);tires(x-s*3,z+s,3);
-        }
+    // B • A tall open mill opens onto the north side of the helipad bridge.
+    const millRed='#a24c33',millBlue='#3b6370',millDark='#293f4b';
+    for(const s of [-1,1]){
+      for(const t of [-1,1]){
+        box(64+s*5.4,4,-37+t*5.6,.48,8,.48,millDark);
+        box(64+s*5.4,.6,-37+t*5.6,.57,1.2,.57,warning);
       }
-    });
-
+      box(64+s*5.4,6,-37,.28,3.8,11.25,millRed);
+      box(64+s*5.4,3.67,-37,.31,.72,11.3,steel);
+      for(let k=-3;k<=3;k++){
+        box(64+s*5.55,6.91,-37+k*1.46,.12,1.21,1.29,'#92bac3');
+        box(64+s*5.55,6.91,-37+k*1.46,.15,.065,1.32,steel);
+      }
+      box(64+s*3.55,3.92,-31.4,3.7,7.84,.35,millRed);
+      box(64+s*3.55,3.92,-42.6,3.7,7.84,.35,millRed);
+      box(64,7.32,-37+s*5.6,4.35,1.35,.42,steel);
+      picture(lettering('B  /  02'),64,7.3,-37+s*5.83,3.9,1.08,0,s>0?0:Math.PI);
+      box(64+s*2.78,8,-37,5.12,.24,12.4,steel);
+      box(64+s*.32,8.06,-37,.17,.4,12.4,warning);
+      box(64+s*3.88,1.25,-37+s*2.14,2.6,2.5,3.2,millBlue);
+      for(let k=0;k<6;k++)box(64+s*2.55,1.4+.13*k,-37+s*2.14,.14,.065,2.66,millDark);
+      rail(64+s*1.45,3.6,-28.85,4.3,true);
+      box(64+s*4,1.64,-37,.38,3.28,.38,steel);
+    }
+    deck(64,3.6,-37,10.92,11.9);
+    deck(64,3.6,-28.875,3,4.45);
+    // Rear door has a second set of stairs, aligned along the X axis on its landing.
+    deck(66.5,3.6,-44.65,8,3.4);
+    stairs(78.6,0,-44.65,-1,30,3.4);
+    rail(62.6,3.6,-44.65,3.32,true);
+    rail(66.5,3.6,-46.23,8,false);
+    rail(68.1,3.6,-43.06,4.8,false);
+    for(const s of [-1,1])box(66.5+s*3.3,1.68,-45.48,.41,3.36,.41,steel);
+    crate(61,3.6,-35,1.38,.16);crate(67.1,3.6,-39.2,1.6,-.15);
+    // The west storage line angles toward a timber yard.
+    container(44.4,0,-37,10,-.58,olive,'B • 01');
+    container(44.4,3.09,-37,10,-.58,blue,'FREIGHT');
+    bags(41,-34,5,-.34,4);crate(49,0,-40,1.24,.4);
+    container(44.8,0,-8.8,9,.24,blue,'STORE');
+    crate(49,0,-17.8,1.35,.3);tires(41,-18.3,5);
+    // Vertical landmarks identify the radio yard and the boiler house.
+    function relay(x,z){
+      box(x,.52,z,4.8,1.04,4.8,steel);
+      for(let k=0;k<7;k++){
+        const w=1.84-k*.22;
+        box(x,2+k*2,z,w,2,w,k%2?'#eee6cf':'#bf4e36');
+        box(x,3+k*2,z,w+.16,.1,w+.16,steel);
+      }
+      box(x,11,z,4.8,.2,.2,steel);
+      for(const d of [-2,2])box(x+d,11,z,.38,2.5,.68,'#eaece6');
+      box(x,15.15,z,.47,.36,.47,'#ff6932');
+    }
+    relay(85,-36);
+    crate(80,0,-34,1.48,.25);crate(81,0,-39,1.53,-.5);
+    for(const [x,z,r,h] of [[41.8,9.7,2.5,9],[47.1,12.6,2.23,6],[45.2,6.45,1.48,5],[66,10.6,2.24,8]]){
+      part('cylinder',x,h/2,z,r,h,r,'#568187');
+      for(const y of [.5,h-1.8,h-.6])part('cylinder',x,y,z,r+.05,.28,r+.05,'#ecb950');
+      part('cylinder',x,h+.18,z,r*.7,.46,r*.7,steel);
+      box(x,h+1.25,z,.45,2,.45,steel);
+    }
+    for(const s of [-1,1])box(53.9,4.6,9.7+s*.31,24.2,.31,.32,s<0?warning:'#b86445');
+    box(54,2.25,9.7,.26,4.5,1.2,steel);
+    // A low switchyard underneath the landing apron.
+    for(const [x,z,a] of [[61,-12,.37],[66,-9,-.44],[85,-16,.28],[81,-9,-.63],[82,9,.35],[86,15,-.24],[64,15,.31]]){
+      box(x,.94,z,5.2,1.88,.46,'#77888a',0,a);
+      box(x,1.89,z,5.32,.12,.55,warning,0,a);
+      crate(x-1,0,z+1.94,1.2,a);
+    }
     // East freight circuit. Each bay leaves clear lanes on all four sides.
     function hall(x,z,id,trim){
       const siding='#466175';
@@ -56240,56 +56265,104 @@ const sceneModule = (() => {
         paintedStripe(x,.012,z+side*2.46,12,.012,.09,trim);
       }
     }
-    hall(139,-37,'B  /  12','#d06e37');
-    hall(139,11,'B  /  14','#257873');
-    // Roofed sorting floor with an open gallery overhead.
+    // Foundry annex and service canyon. Open up one side to the loading yard.
+    hall(101,-37,'B  /  06','#d06e37');
+    hall(141,11,'B  /  11','#257873');
+    for(const s of [-1,1]){
+      const x=119+s*3.4;
+      box(x,4.4,-38,2.45,8.8,5.77,millRed);
+      for(const y of [1,3,5,7,9])box(x,y,-38,2.62,.31,5.97,millDark);
+      part('cylinder',x,11,-38,1.12,4,1.12,'#d2cab6');
+      part('cylinder',x,13.24,-38,1.2,.48,1.2,'#c14c31');
+      box(x,1,-33,3.8,2,1.12,steel);
+    }
+    box(119,6.8,-38,8.4,1.28,3.4,steel);
+    picture(lettering('F  /  09'),119,6.8,-36.26,4,1.05);
+    container(140,0,-36,9,-.3,blue,'B  /  10');
+    bags(138,-40,7,.1);crate(144,0,-40,1.08);
+    // Elevated east transfer: an L-shaped spur links to the furnace access stair.
     deck(135,3.6,-13,12,3.3);
     stairs(120.9,0,-13,1,30,3.3);
     stairs(149.1,0,-13,-1,30,3.3);
-    for(const sign of [-1,1]){
-      rail(135,3.6,-13+sign*1.54,12,false);
+    rail(135,3.6,-11.46,12,false);
+    rail(130.5,3.6,-14.54,3,false);
+    rail(138,3.6,-14.54,6,false);
+    deck(133.5,3.6,-23,3,16.7);
+    for(const s of [-1,1]){
+      rail(133.5+s*1.44,3.6,-23,16.7,true);
+      for(const z of [-28,-18])box(133.5+s*1.23,1.69,z,.41,3.38,.41,steel);
       for(const x of [129.4,140.6]){
-        box(x,3.59,-13+sign*1.41,.26,7.18,.26,steel);
-        box(x,.46,-13+sign*1.41,.36,.92,.36,warning);
+        box(x,3.59,-13+s*1.41,.26,7.18,.26,steel);
+        box(x,.46,-13+s*1.41,.36,.92,.36,warning);
       }
-      box(135,6.86,-13+sign*1.41,12,.33,.28,warning);
+      box(135,6.86,-13+s*1.41,12,.33,.28,warning);
     }
     box(135,7.17,-13,13,.2,4.5,steel);
+    deck(137,3.6,-33,10,3.3);
+    stairs(150.1,0,-33,-1,30,3.3);
+    rail(137,3.6,-34.55,10,false);
+    rail(138.5,3.6,-31.47,7,false);
+    rail(132.08,3.6,-33,3.18,true);
+    box(141.3,1.69,-33,.51,3.38,.51,steel);
+    for(const [x,z,length,a] of [[97,10,8,1.42],[105.1,11,7,1.39],[119,14,9,-.44],[113,-14,5,1.15]]){
+      container(x,0,z,length,a,ochre,'B  /  08');
+    }
     for(const z of [-25,-1]){
-      for(let x=96;x<250;x+=4)paintedStripe(x,.01,z,1.8,.01,.11,'#ffe6aa');
+      for(let x=154;x<250;x+=4)paintedStripe(x,.01,z,1.8,.01,.11,'#ffe6aa');
     }
     const rust=['#b34e2b','#702815','#ec934a'],jade=['#287274','#204654','#75c2b5'];
-    for(const [i,z] of [-37,-13,11].entries()){
-      for(const [j,x] of [163,182,201,220,239].entries()){
-        const id='C / '+(10+i*5+j);
-        if((j===1&&i!==1)||(j===3&&i===1)){hall(x,z,id,'#ba5229');continue}
-        if((j===2&&i===0)||(j===4&&i===2)){
-          for(const side of [-1,1]){
-            const u=x+side*2.6;
-            part('cylinder',u,3.6,z,2.13,7.2,2.13,'#b2c4c4');
-            for(const h of [.35,5.66,7.21])part('cylinder',u,h,z,2.19,.31,2.19,h>6?steel:'#c45234');
-            box(u,7.54,z,1.15,.36,1.15,steel);
-          }
-          continue;
+    // West transfer apron, customs house, staggered stacks and a tank farm.
+    hall(164,-36,'C1  /  CUSTOMS','#a5492a');
+    hall(201,12,'C4  /  LOADING','#a5492a');
+    hall(240,-37,'C7  /  EXPORT','#9b492a');
+    for(const [x,z,angle,scheme,id,stack] of [
+      [174,7,.28,jade,1,1],[174,13,.28,rust,2,0],[188,-17,-.22,blue,3,1],
+      [208,-42,.09,ochre,4,1],[208,-36,.09,blue,5,0],[215,-12,1.5,jade,6,1],
+      [221,-12,1.5,rust,7,0],[165,-9,.62,ochre,8,0],[182,-34,1.24,blue,9,1],
+      [191,-36,1.24,rust,10,0],[226,10,-.3,ochre,11,1],[159,9,1.32,blue,12,0],
+      [202,-10,.18,rust,13,1],[204.6,-16,.25,jade,14,0],[225,-40,.6,blue,15,1]
+    ]){
+      container(x,0,z,8.4,angle,scheme,'P / '+id);
+      if(stack)container(x,3.08,z,8.4,angle,id%2?pale:rust,'SEAWAY');
+    }
+    // Walk-through open cargo boxes with paired doors folded outward.
+    function passage(x,z,angle,tint){
+      const local=(u,y,v,w,h,d,color,spin=0,solid=true)=>part('box',
+        x+u*Math.cos(angle)+v*Math.sin(angle),y,z-u*Math.sin(angle)+v*Math.cos(angle),
+        w,h,d,color,0,angle+spin,0,true,solid?'metal':false);
+      local(0,3,0,9,.16,3.34,tint);
+      local(0,-.025,0,9,.05,3.34,steel);
+      for(const s of [-1,1]){
+        local(0,1.47,s*1.61,9,2.94,.12,tint);
+        for(let k=-4;k<=4;k+=.5)local(k,1.48,s*1.7,.074,2.83,.085,steel,0,false);
+        for(const e of [-1,1]){
+          local(4.45*e,1.51,s*1.6,.16,3.08,.19,steel);
+          local(5.14*e,1.48,s*1.99,1.55,2.92,.09,tint,-e*s*.52);
+          local(4.45*e,2.7,s*1.6,.18,.26,.21,warning,0,false);
         }
-        const angle=j&&(i+j)%2?halfPi:0;
-        for(const side of [-1,1]){
-          if(j===0&&side<0)continue;
-          const u=x+Math.sin(angle)*side*3.55,v=z+Math.cos(angle)*side*3.55;
-          const colors=[rust,jade,ochre,blue];
-          container(u,0,v,9,angle,colors[(i+j+side+1)%4],id);
-          if(side===1||j===2)container(u,3.08,v,9,angle,colors[(i+j+2)%4],id);
-        }
-        if(j!==0)crate(x,0,z,1.52,.13);
       }
     }
-    for(const x of [156,172,191,210,229,248]){
-      for(let z=-46;z<21;z+=4)paintedStripe(x,.01,z,.095,.01,2.1,warning);
+    passage(187,-11,.12,'#257674');
+    passage(194,-28,-.34,'#aa502f');
+    passage(235,-10,halfPi,'#305369');
+    passage(180,-1.46,.08,'#455960');
+    for(const x of [236.35,241.65]){
+      for(const z of [8.3,13.7]){
+        part('cylinder',x,3.55,z,2.29,7.1,2.29,'#bbcaca');
+        for(const h of [.24,5.45,7.06])part('cylinder',x,h,z,2.33,.25,2.33,h>6?steel:'#d35733');
+        box(x,7.4,z,1.1,.54,1.1,steel);
+      }
+      box(x,7.72,11,.32,.32,7.2,warning);
+    }
+    // Curved approach markings along the truck lanes.
+    for(const [a,b,c,d] of [[153,-16,172,-22],[172,-22,198,-22],[198,-22,222,-28],[222,-28,251,-25],[153,-1,170,0],[193,0,222,2],[222,2,251,-1]]){
+      const dx=c-a,dz=d-b,n=Math.ceil(Math.hypot(dx,dz)/3.3);
+      for(let k=0;k<n;k++)part('box',a+dx*k/n,.018,b+dz*k/n,1.73,.008,.13,'#fff1ba',0,-Math.atan2(dz,dx),0,false,false);
     }
     // The quay continues into two open, walkable jetties.
     const seaLevel=-1.18, portInk='#263945',portGold='#ffb43e';
     for(const z of [-49,23])box(254.2,2,z,4.4,4,.65,'#6d7e7f');
-    box(255.65,-.82,-13,1.12,1.58,72,'#55656b');
+    for(const z of [-34.5,8.5])box(255.65,-.82,z,1.12,1.58,29,'#55656b');
     // Quay skirts, crane foundations and ladders remain solid.
     function marine(x,y,z,w,h,d,c){
       part('box',x,y,z,w,h,d,c,0,0,0,false,'marine');
@@ -56304,9 +56377,9 @@ const sceneModule = (() => {
         box(x+(alongZ?0:u),1.09,z+(alongZ?u:0),.095,2.18,.095,portInk);
       }
     }
-    for(const [a,b] of [[-49,-27],[-23,-3],[1,23]])seaFence(256.0,(a+b)/2,b-a,true);
+    for(const [a,b] of [[-49,-27],[-23,-20],[-6,-3],[1,23]])seaFence(256.0,(a+b)/2,b-a,true);
     for(const z of [-25,-1]){
-      box(262.2,-.28,z,12,.56,4,'#778184');
+      part('box',262.2,-.28,z,12,.56,4,'#778184',0,0,0,true,'wood');
       for(const side of [-1,1]){
         seaFence(259.9,z+side*1.94,7.8,false);
         seaFence(266.9,z+side*1.94,2.6,false);
@@ -56321,7 +56394,13 @@ const sceneModule = (() => {
       for(let x=256.45;x<268.2;x+=.5)paintedStripe(x,.006,z,.47,.012,3.8,x%1>.5?'#99866a':'#a39278');
       for(const side of [-1,1])paintedStripe(262.2,.015,z+side*1.77,12,.014,.075,portGold);
     }
+    seaFence(239.86,-13,14.3,true);
+    for(const z of [-20.14,-5.86]){
+      seaFence(248,z,16.3,false);
+      for(const x of [241,245,249,253])part('tire',x,-.54,z+(z<-13?.3:-.3),.58,.58,.44,'#262831');
+    }
     for(let z=-46;z<22;z+=5){
+      if(Math.abs(z+13)<7.5)continue;
       if(Math.abs(z+25)<3||Math.abs(z+1)<3)continue;
       box(255.2,.08,z,.83,.16,.8,portInk);
       part('cylinder',255.2,.36,z,.22,.52,.22,portGold);
@@ -56340,6 +56419,105 @@ const sceneModule = (() => {
       box(115.25+i*2.5,5.28,-25,2.54,.18,7.65,'#87a2a9',0,0,-.28);
       box(114.08+i*2.5,5.23,-25,.12,.76,7.25,'#384d59');
     }
+    // B1 utility runs and weathering. Small fittings share the scenery batches.
+    function serviceDetails(){
+      let seed=92317;
+      const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+      const ink='#27353b',zinc='#929fa0',oxide='#935034',red='#dc4836';
+      const trim=(x,y,z,w,h,d,c)=>part('box',x,y,z,w,h,d,c,0,0,0,false,false);
+      const tube=(x,y,z,r,h,c,angle=0)=>part('cylinder',x,y,z,r,h,r,c,0,0,angle,false,false);
+      // Clear the full corridor and the office entrance under the ductwork.
+      trim(90.28,-.61,-27.45,15.42,.48,.76,'#75838a');
+      for(const x of [83.1,85.4,87.7,90,92.3,94.6,96.9]){
+        trim(x,-.57,-27.45,.077,.62,.83,ink);
+        for(const dx of [-.3,.3])trim(x+dx,-.94,-27.09,.055,.48,.055,zinc);
+        trim(x,-1.16,-27.09,.68,.055,.055,zinc);
+      }
+      for(const x of [85.4,92.3,96.9]){
+        trim(x,-.62,-27.049,.94,.34,.04,ink);
+        for(let j=0;j<5;j++)trim(x,-.74+j*.061,-27.02,.87,.022,.05,zinc);
+      }
+      for(const [z,r,col] of [[-22.56,.11,red],[-22.88,.075,zinc]]){
+        tube(90.28,-.67,z,r,15.44,col,halfPi);
+        for(let x=83;x<98;x+=2.5){
+          tube(x,-.67,z,r+.025,.085,ink,halfPi);
+          trim(x,-.46,z,.04,.35,.04,zinc);
+        }
+      }
+      for(const [x,side] of [[91.3,1],[95.55,-1]]){
+        const wall=-25+side*3.43,front=wall-side*.24;
+        sub(x,-1.94,wall-side*.11,1.12,1.34,.24,ink);
+        trim(x,-1.94,front,1.03,1.25,.035,'#92a0a3');
+        for(let j=0;j<5;j++)trim(x,-2.43+j*.057,front-side*.025,.74,.022,.015,ink);
+        trim(x,-1.73,front-side*.03,.32,.36,.03,'#ffc648');
+        part('box',x,-1.73,front-side*.055,.062,.26,.02,ink,0,0,-.46,false,false);
+        for(const d of [-1,1]){
+          tube(x+.36*d,-.79,wall-side*.1,.038,1,zinc);
+          trim(x+.39*d,-1.51,front-side*.028,.072,.072,.028,d<0?red:'#59ffb6');
+        }
+        const u=x-1.34,v=wall-side*.19;
+        sub(u,-2.02,wall-side*.041,.59,1.37,.086,'#862824');
+        tube(u,-2.25,v,.17,.66,red);
+        tube(u,-2.27,v,.175,.2,'#f4eee0');
+        tube(u,-1.86,v,.066,.17,ink);
+        trim(u,-1.76,v,.37,.066,.07,red);
+        tube(u+.21,-2.05,v,.032,.6,ink);
+        trim(u+.14,-1.77,v,.17,.06,.058,ink);
+        trim(u,-1.54,wall-side*.094,.36,.24,.026,red);
+        trim(u,-1.54,wall-side*.114,.055,.184,.014,'#ffeedc');
+        trim(u,-1.54,wall-side*.114,.185,.055,.014,'#ffeedc');
+      }
+      // Riven paint on straight rail tops and exposed steel pillar corners.
+      const steelwork=batches.get('boxtrue').items.slice();
+      for(const [mat,color] of steelwork){
+        const m=mat.elements,x=m[12],y=m[13],z=m[14];
+        if(x<33||y<.4||Math.abs(m[1])+Math.abs(m[2])+Math.abs(m[6])>.001)continue;
+        const w=m[0],h=m[5],d=m[10],length=Math.max(w,d);
+        if(length>2&&h>.053&&h<.074&&Math.min(w,d)<.09){
+          for(let j=0;j<length/3;j++){
+            const u=(rnd()-.5)*(length-.4);
+            for(let k=0;k<3;k++){
+              const t=u+.09*k,size=.027+rnd()*.064;
+              trim(x+(w>d?t:0),y+h*.5,z+(w>d?0:t),w>d?size:w+.006,.012+rnd()*.016,w>d?d+.006:size,k===1?oxide:zinc);
+            }
+          }
+        }else if(h>=2.6&&w>.2&&w<.7&&d>.17&&d<.7&&rnd()<.65){
+          const s=rnd()<.5?-1:1,a=rnd()<.5?-1:1;
+          for(let k=0;k<6;k++){
+            const size=.018+.054*rnd();
+            trim(x+s*(.5*w-size*.25),y-.5*h+1.3+.054*k,z+a*(.5*d-size*.25),size,.015+.08*rnd(),size,k%3===0?oxide:zinc);
+          }
+        }
+      }
+      // Alpha decals use the actual road elevation and end before the B1 voids.
+      const tracks=Array.from({length:3},(_,i)=>painted(1024,384,g=>{
+        for(const side of [-1,1]){
+          for(let j=1;j<1019;j+=6){
+            const y=177+side*48+(i-1)*(j-480)**2*.00028;
+            g.fillStyle='rgba(25,27,27,'+(.09+.25*rnd())*Math.sin(j*Math.PI/1024)+')';
+            g.fillRect(j,y,6,10);
+            g.fillRect(j,y+1,4,3);g.fillRect(j+2,y+6,4,3);
+          }
+        }
+        for(let j=0;j<32;j++){
+          const r=1+23*rnd()**4;
+          g.fillStyle=j<5?'rgba(47,36,25,.28)':'rgba(16,28,35,.36)';
+          g.beginPath();g.ellipse(220+i*220+(rnd()-.5)*109,146+(rnd()-.5)*53,r,.67*r,rnd(),0,tau);g.fill();
+        }
+      }));
+      for(const z of [-25,-1])for(let x=45;x<=233;x+=18){
+        if(z===-25&&x+8>72&&x-8<108)continue;
+        const offset=(rnd()-.5)*1.5;
+        picture(tracks[Math.floor(rnd()*3)],x,-.012,z+offset,16,6,-halfPi);
+        const v=z+(x%4===1?1.96:-1.96);
+        trim(x+4,-.012,v,1.24,.016,.39,ink);
+        for(let j=0;j<14;j++)trim(x+3.44+j*.086,-.003,v,.04,.014,.36,'#586367');
+        tube(x-3,-.011,z-offset,.46,.015,ink);
+        tube(x-3,-.003,z-offset,.404,.012,'#535957');
+        for(let j=-2;j<=2;j++)trim(x-3,.004,z-offset+j*.112,.68-Math.abs(j)*.071,.009,.028,ink);
+      }
+    }
+    serviceDetails();
     // Hull stations define a tapered bow and square stern. Batch each ship into one draw.
     function vessel(cx,cz,small){
       const positions=[],colors=[];
@@ -56655,7 +56833,7 @@ const sceneModule = (() => {
           float cargo=hullDist(q-vec2(289.2,-13.),6.46,33.);
           vec2 dock=vec2(q.x-262.2,abs(q.y+13.)-12.);
           float pile=length(vec2(abs(dock.x)-5.*step(2.5,abs(dock.x)),abs(dock.y)-1.6))-.37;
-          float wall=min(q.x-256.2,max(abs(dock.x)-6.,abs(dock.y)-2.));
+          float wall=min(max(q.x-256.2,min(q.x-240.,7.-abs(q.y+13.))),max(abs(dock.x)-6.,abs(dock.y)-2.));
           float edge=min(cargo,min(wall,pile));
           vec3 deep=mix(vec3(.009,.039,.059),vec3(.024,.128,.141),clamp(.53+wave.x*2.3+n.z*.8,0.,1.));
           float depthShade=.48+.52*smoothstep(0.,4.,edge);
@@ -56695,7 +56873,7 @@ const sceneModule = (() => {
           vec2 uv=.5+.5*clip.xy/max(.01,clip.w)+slope*vec2(.14,.31);
           vec4 hull=texture2D(mirror,clamp(uv,.001,.999));
           if(clip.w>0.&&cameraPosition.x>=197.)sky=mix(sky,hull.rgb*.84,hull.a);
-          float edge=q.x-256.2;
+          float edge=max(q.x-256.2,min(q.x-240.,7.-abs(q.y+13.)));
           edge=min(edge,max(abs(q.x-262.2)-6.,abs(abs(q.y+13.)-12.)-2.));
           float white=noise(q*6.+t*.43)*.55+noise(q*17.-t*.72)*.45;
           float foam=(1.-smoothstep(.0,.74,abs(edge)+.55*(h-.8)))*smoothstep(.38,.75,white);
@@ -56736,8 +56914,8 @@ const sceneModule = (() => {
           #include <colorspace_fragment>
         }`
     });
-    const ocean=new THREE.Mesh(new THREE.PlaneGeometry(152,384,92,224),seaShader);
-    ocean.rotation.x=-halfPi;ocean.position.set(332.2,seaLevel,-13);root.add(ocean);
+    const ocean=new THREE.Mesh(new THREE.PlaneGeometry(172,384,102,224),seaShader);
+    ocean.rotation.x=-halfPi;ocean.position.set(322.2,seaLevel,-13);root.add(ocean);
     function portQuality(high){
       seaShader.uniforms.detail.value=high?1:0;
       for(const {reflection,outfit} of fleet){reflection.visible=true;outfit(high)}
@@ -56936,12 +57114,113 @@ const sceneModule = (() => {
       };
     }
     const rescue=buildRescue(THREE);
+    // Articulated carriers stay on the outboard boom over deep water.
+    function workingPort(T){
+      const activity=new T.Group();
+      root.add(activity);
+      const steel=new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.27,flatShading:true});
+      const cube=new T.BoxGeometry(),v=new T.Vector3();
+      function batch(parent,build){
+        const xyz=[],rgb=[],color=new T.Color();
+        build((x,y,z,w,h,d,tint)=>{
+          color.set(tint);
+          for(let i=0;i<cube.index.count;i++){
+            v.fromBufferAttribute(cube.attributes.position,cube.index.getX(i));
+            xyz.push(x+v.x*w,y+v.y*h,z+v.z*d);rgb.push(color.r,color.g,color.b);
+          }
+        });
+        const g=new T.BufferGeometry();
+        g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+        g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.computeVertexNormals();
+        const mesh=new T.Mesh(g,steel);mesh.castShadow=mesh.receiveShadow=true;
+        parent.add(mesh);return mesh;
+      }
+      const lifts=[-36,10].map((z,i)=>{
+        const track=new T.Group();track.position.z=z;activity.add(track);
+        batch(track,B=>{
+          B(0,19.25,0,5.2,.75,5.2,portInk);
+          B(-2.9,18,0,2.1,2.75,2.7,portGold);
+          B(-2.9,18.4,0,2.22,1.42,2.82,0x204657);
+          B(-2.9,19.2,0,2.3,.19,3,0xffd472);
+          for(const sign of [-1,1])B(0,19.24,sign*2.6,4.9,.33,.1,portGold);
+        });
+        const cargo=batch(track,B=>{
+          const paint=i?0xe37940:0x227e8e,dark=i?0xa33f27:0x165168;
+          B(0,0,0,3.58,.56,7.42,portGold);
+          for(let k=-3;k<=3;k++)B(0,.26,k,3.66,.18,.23,portInk);
+          B(0,-1.79,0,2.97,2.98,7.19,paint);
+          for(const side of [-1,1]){
+            for(let k=-10;k<=10;k++)B(1.49*side,-1.79,k*.326,.072,2.78,.12,dark);
+            for(const h of [-3.25,-.34])B(0,h,0,3.13,.11,7.31,dark);
+            for(const u of [-1,1]){
+              B(side*1.47,-1.79,u*3.56,.14,3.04,.14,dark);
+              B(side*.81,-1.79,u*3.62,.068,2.87,.068,0xb7c0bc);
+            }
+          }
+        });
+        const ropes=batch(track,B=>{
+          for(const a of [-1,1])for(const b of [-1,1])B(a*1.34,.5,b*2.32,.049,1,.049,portInk);
+        });
+        return {track,cargo,ropes};
+      });
+      // Low-poly gulls alternate a flexed wingbeat with long banking glides.
+      const plumage=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true});
+      const wingG=new T.BufferGeometry(),wingVerts=[],tints=[];
+      for(const [a,b,y,h,c] of [[0,.52,0,.21,0xeceee6],[.52,.85,.21,.1,0xb9c5ca],[.85,1.11,.1,.015,0x34475a]]){
+        const za=a*a*.32,zb=b*b*.32,wa=.16-.09*a,wb=b>1?.005:.16-.09*b;
+        wingVerts.push(a,y,za-wa,b,h,zb-wb,a,y,za+wa,b,h,zb-wb,b,h,zb+wb,a,y,za+wa);
+        const tint=new T.Color(c);for(let i=0;i<6;i++)tints.push(tint.r,tint.g,tint.b);
+      }
+      wingG.setAttribute('position',new T.Float32BufferAttribute(wingVerts,3));
+      wingG.setAttribute('color',new T.Float32BufferAttribute(tints,3));wingG.computeVertexNormals();
+      const birds=Array.from({length:6},(_,i)=>{
+        const gull=new T.Group();activity.add(gull);gull.scale.setScalar(.79+.11*(i%3));
+        batch(gull,B=>{
+          B(0,0,0,.17,.155,.52,0xe6e9e6);B(0,.053,-.27,.153,.156,.17,0xfff9e7);
+          B(0,.03,-.404,.055,.048,.1,portGold);B(0,.025,.29,.24,.044,.25,0xc1cbd0);
+        });
+        return {gull,wings:[-1,1].map(side=>{
+          const wing=new T.Mesh(wingG,plumage);wing.scale.x=side;gull.add(wing);return wing;
+        })};
+      });
+      const smokeGeo=new T.IcosahedronGeometry(1,1);
+      const puffs=Array.from({length:13},()=>{
+        const puff=new T.Mesh(smokeGeo,new T.MeshBasicMaterial({color:0x55606a,transparent:true,depthWrite:false}));
+        fleet[0].ship.add(puff);return puff;
+      });
+      function ramp(t){t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)}
+      return t=>{
+        lifts.forEach(({track,cargo,ropes},i)=>{
+          const u=(t+i*13)%32;
+          track.position.x=269.4+10.8*(ramp((u-5)/9)-ramp((u-21)/9));
+          const y=7+8*(ramp(u/5)-ramp((u-14)/2)+ramp((u-16)/5)-ramp((u-30)/2));
+          cargo.position.y=ropes.position.y=y;ropes.scale.y=18.88-y;
+        });
+        birds.forEach(({gull,wings},i)=>{
+          const a=t*(.19+i*.017)+i*2.4,rx=10+i*1.5,rz=12+i*1.4;
+          gull.position.set(265+rx*Math.cos(a),8+i*1.36+Math.sin(a*3),-13+rz*Math.sin(a));
+          gull.rotation.set(.052*Math.sin(a*3),Math.atan2(rx*Math.sin(a),-rz*Math.cos(a)),.19*Math.cos(a),'YXZ');
+          const beat=.09+.55*Math.sin(t*8.3+i)*ramp(Math.cos(t*1.13+i)*2);
+          wings[0].rotation.z=-beat;wings[1].rotation.z=beat;
+        });
+        puffs.forEach((p,i)=>{
+          const u=(t*.155+i/puffs.length)%1;
+          p.position.set(-u*u*7+Math.sin(i)*u,18.27+u*9.6,27+u*u*11+.66*u*Math.cos(t+i));
+          p.rotation.z=i+t*.2;p.scale.setScalar(.58+u*2.96);
+          p.material.opacity=.24*ramp(12*u)*(1-u)**1.7;
+        });
+      };
+    }
+    const animatePort=workingPort(THREE);
     function portUpdate(dt){
       const t=seaShader.uniforms.clock.value+=dt;
       rescue.tick(t,seaShader.uniforms.detail.value);
+      animatePort(t);
       fleet.forEach(({ship,reflection},i)=>{
         ship.position.y=seaLevel+(i?.087:.042)*Math.sin(t*1.12+i);
-        ship.rotation.z=(i?.036:.005)*Math.sin(t*1.45+i);
+        ship.rotation.z=(i?.036:.007)*Math.sin(t*.72+i);
+        ship.rotation.x=.0028*Math.sin(t*.58);
+        reflection.rotation.x=-ship.rotation.x;
         reflection.position.copy(ship.position);reflection.position.y=2*seaLevel-ship.position.y;
         reflection.rotation.z=-ship.rotation.z;
       });
@@ -57104,7 +57383,6 @@ const sceneModule = (() => {
             const x=237.2+j*2.5;
             span([x,j%2?22:20.3,tip],[x+2.5,j%2?20.3:22,tip],.2,oxide);
           }
-          for(const x of [277.2,280.2])span([x,19,tip],[x,12,tip],.045,ink,true);
           lamp(257.2,19.4,tip);
         }
         block(260.2,33,z,.92,.8,4.7,oxide);
@@ -57112,14 +57390,8 @@ const sceneModule = (() => {
         block(244.2,22.4,z,10,4.36,3.48,steel);
         block(244.2,24.7,z,10.4,.28,3.8,ink);
         for(let j=0;j<7;j++)block(239.13,21+j*.39,z,.22,.16,2.53,ink);
-        block(278.7,19.28,z,4.9,.83,5.1,ink);
-        block(278.7,11.7,z,3.85,.63,6.7,enamel);
-        for(let j=0;j<8;j++)block(278.7,11.67,z-3+j*.85,3.9,.67,.32,ink);
-        block(275.0,18.1,z,2.4,2.91,2.72,enamel);
-        block(273.75,18.53,z,.1,1.49,2.33,0x23434b);
-        for(const sign of [-1,1])block(275.05,18.5,z+sign*1.4,2,1.5,.12,0x294847);
       }
-      for(const z of [-37,-13,11]){
+      for(const z of [-13]){
         for(const x of [97,105]){
           span([x,4.2,z],[101,7.32,z],.19,enamel);
           lamp(x,6.4,z-1.6);
@@ -57145,7 +57417,7 @@ const sceneModule = (() => {
         }
         for(let x=45;x<83;x+=6)lamp(x,3.18,z);
       }
-      for(const [x,z] of [[44.2,-35.6],[64,-13],[119,-25]]){
+      for(const [x,z] of [[119,-25]]){
         for(const side of [-1,1]){
           block(x,3.84,z+side*2.74,8.5,.13,.17,ink);
           for(const dx of [-2.8,0,2.8])lamp(x+dx,3.67,z+side*2.74);
@@ -57349,7 +57621,7 @@ const localeModule = (() => {
       viewport:'3D 靶场', canvas:'3D 射击区，点击进入训练', direction:'朝向', stats:'回合统计', score:'得分', accuracy:'命中率', timeLeft:'剩余时间', ammoLeft:'剩余弹数', reactionTargets:'反应靶', combo:'连击倍率',
       moveStick:'移动摇杆', reload:'换弹', mapName:'小地图', quality:'画质',lowDetail:'低模',highDetail:'高画质 · 写实', crouch:'下蹲', sprint:'跑步', slide:'滑铲', runButton:'摇杆旁跑步键切换', howSlide:'跑步时下蹲，再按取消或跳起借势前冲', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
       weapon0:'战术手枪', weapon1:'突击步枪', weapon2:'狙击步枪', move:'移动', shoot:'射击', leftClick:'左键射击', rightClick:'右键瞄准', alpine:'高山靶场', close:'关闭',
-      modeFree:'自由训练', modePatrol:'撤离', patrolDesc:'100 秒内击败金标目标，拾取密钥，从直升机或货轮撤离。', huntBot:'击败目标', scanBots:'转身寻找目标', takeKey:'拾取密钥', evacuate:'直升机撤离', lifebuoy:'货轮救生圈', extracted:'撤离成功', failed:'撤离失败', keyLabel:'密钥', modeTimed:'限时挑战', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
+      modeFree:'自由训练', modePatrol:'撤离', elapsedLabel:'行动用时', patrolDesc:'不限时。击败金标目标，拾取密钥，从直升机或货轮撤离。', huntBot:'击败目标', scanBots:'转身寻找目标', takeKey:'拾取密钥', evacuate:'直升机撤离', lifebuoy:'货轮救生圈', extracted:'撤离成功', failed:'撤离失败', keyLabel:'密钥', modeTimed:'限时挑战', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
       chooseMode:'选择训练模式', rangeSettings:'靶场设置', volume:'音效音量', sensitivity:'视角灵敏度', done:'完成',
       turnView:'转动视角', touchMove:'左侧摇杆', touchLook:'滑动右侧画面', fireButton:'按住开火键并拖动视角', touchAim:'轻点准星键', touchReload:'环形箭头键', touchWeapons:'底部武器栏', mouseMove:'移动鼠标', mouseFire:'鼠标左键', mouseAim:'单击鼠标右键切换', pauseTraining:'暂停训练',
       results:'训练结算', totalScore:'总得分', bullseyes:'靶心命中', averageReaction:'平均反应时间', times:'次', grade:'综合评级', restart:'再来一局', changeMode:'切换模式', paused:'训练已暂停', resume:'继续训练', finish:'结束训练', bullseye:'靶心',
@@ -57359,13 +57631,13 @@ const localeModule = (() => {
       tabletTitle:"Training tablet",tabletHint:"Find Time Attack and Reaction on the tablet on the right-hand bench at the Zone A spawn.",
       termUse:"Use terminal",termOnline:"System online",termModule:"Graphics module detected",termTitle:"Developer terminal",termStandard:"Standard graphics",termExperimental:"Experimental graphics",termExit:"Exit terminal",termLoad:"Loading graphics module",termGranted:"Unlocked",
       navigation:'Main navigation', boardTime:'Time', desktopControls:'Keyboard and mouse', touchControls:'Touch controls',
-      title:'RangeWorks · Tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', quality:'Graphics',lowDetail:'Low poly',highDetail:'High · Realistic', crouch:'Crouch', sprint:'Sprint', slide:'Slide', runButton:'Tap run by the stick', howSlide:'Crouch while sprinting. Crouch again to cancel or jump to carry momentum.', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Extraction', patrolDesc:'Defeat the marked target, collect the key and escape by helicopter or cargo ship within 100 seconds.', huntBot:'Defeat target', scanBots:'Turn to locate target', takeKey:'Take key', evacuate:'Helicopter', lifebuoy:'Lifebuoy', extracted:'Extracted', failed:'Extraction failed', keyLabel:'Key', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Click right mouse button to toggle', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
+      title:'RangeWorks · Tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', quality:'Graphics',lowDetail:'Low poly',highDetail:'High · Realistic', crouch:'Crouch', sprint:'Sprint', slide:'Slide', runButton:'Tap run by the stick', howSlide:'Crouch while sprinting. Crouch again to cancel or jump to carry momentum.', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Extraction', elapsedLabel:'Time taken', patrolDesc:'No time limit. Defeat the marked target, collect the key and escape by helicopter or cargo ship.', huntBot:'Defeat target', scanBots:'Turn to locate target', takeKey:'Take key', evacuate:'Helicopter', lifebuoy:'Lifebuoy', extracted:'Extracted', failed:'Extraction failed', keyLabel:'Key', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Click right mouse button to toggle', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
     },
     ru: {
       tabletTitle:"Учебный планшет",tabletHint:"Режимы на время и на реакцию доступны на планшете на столе справа от точки старта в зоне A.",
       termUse:"Использовать терминал",termOnline:"Система в сети",termModule:"Графический модуль найден",termTitle:"Терминал разработчика",termStandard:"Обычная графика",termExperimental:"Экспериментальная графика",termExit:"Выйти",termLoad:"Загрузка графического модуля",termGranted:"Разблокировано",
       navigation:'Главное меню', boardTime:'Время', desktopControls:'Клавиатура и мышь', touchControls:'Сенсорное управление',
-      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', quality:'Графика',lowDetail:'Низкополигональная',highDetail:'Высокая', crouch:'Присесть', sprint:'Бег', slide:'Подкат', runButton:'Кнопка у джойстика', howSlide:'Присесть на бегу. Ещё раз — отмена, прыжок — рывок по инерции.', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', patrolDesc:'За 100 с устраните отмеченную цель, заберите ключ и эвакуируйтесь на вертолёте или грузовом судне.', huntBot:'Устранить цель', scanBots:'Осмотритесь', takeKey:'Взять ключ', evacuate:'Вертолёт', lifebuoy:'Спаскруг', extracted:'Успех', failed:'Неудача', keyLabel:'Ключ', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Нажмите ПКМ для переключения', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
+      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', quality:'Графика',lowDetail:'Низкополигональная',highDetail:'Высокая', crouch:'Присесть', sprint:'Бег', slide:'Подкат', runButton:'Кнопка у джойстика', howSlide:'Присесть на бегу. Ещё раз — отмена, прыжок — рывок по инерции.', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', elapsedLabel:'Время операции', patrolDesc:'Без ограничения времени. Устраните отмеченную цель, заберите ключ и эвакуируйтесь на вертолёте или грузовом судне.', huntBot:'Устранить цель', scanBots:'Осмотритесь', takeKey:'Взять ключ', evacuate:'Вертолёт', lifebuoy:'Спаскруг', extracted:'Успех', failed:'Неудача', keyLabel:'Ключ', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Нажмите ПКМ для переключения', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
     }
   };
   let current = 'en';
@@ -58591,6 +58863,62 @@ const audioModule = (() => {
       s.onended=()=>{s.disconnect();filter.disconnect();gain.disconnect();};
     }
     function ready(){return context && context.state==='running' && volume>0;}
+    // Only one ambient mix, faded with distance and stopped on pause.
+    let harbour=null;
+    function harbourAudio(x,z){
+      const proximity=ready()?Math.min(1,Math.max(0,(x-177)/78)):0;
+      if(!proximity){
+        if(harbour){
+          const h=harbour,t=context.currentTime;harbour=null;
+          h.bus.gain.setTargetAtTime(0,t,.045);
+          for(const node of h.voices)node.stop(t+.23);
+          h.wind.onended=()=>h.bus.disconnect();
+        }
+        return;
+      }
+      const t=context.currentTime;
+      if(!harbour){
+        const bus=context.createGain(),engine=context.createGain(),voices=[];
+        bus.gain.value=engine.gain.value=0;bus.connect(output);engine.connect(bus);
+        const wind=context.createBufferSource(),breeze=context.createBiquadFilter();
+        wind.buffer=noise;wind.loop=true;breeze.type='lowpass';breeze.frequency.value=520;
+        const gust=context.createGain();gust.gain.value=.2;
+        wind.connect(breeze);breeze.connect(gust);gust.connect(bus);wind.start();voices.push(wind);
+        for(const [freq,level] of [[48,.086],[96.3,.041],[143.8,.024]]){
+          const motor=context.createOscillator(),gain=context.createGain();
+          motor.frequency.value=freq;gain.gain.value=level;motor.connect(gain);gain.connect(engine);motor.start();voices.push(motor);
+        }
+        harbour={bus,engine,voices,wind,breeze,horn:t+5,gull:t+1.2,next:0};
+      }
+      const h=harbour;
+      if(t<h.next)return;
+      h.next=t+.11;
+      h.bus.gain.setTargetAtTime(proximity,t,.19);
+      h.engine.gain.setTargetAtTime(Math.max(0,1-Math.hypot(289.2-x,z+13)/105)*(.82+.18*Math.cos(9*t)),t,.12);
+      h.breeze.frequency.setTargetAtTime(510+165*Math.sin(t*.88)+100*Math.cos(t*1.9),t,.26);
+      function call(delay,length,start,mid,end,level){
+        const voice=context.createOscillator(),gain=context.createGain(),a=t+delay;
+        voice.frequency.setValueAtTime(start,a);voice.frequency.exponentialRampToValueAtTime(mid,a+.32*length);
+        voice.frequency.exponentialRampToValueAtTime(end,a+length);
+        gain.gain.setValueAtTime(0,a);gain.gain.linearRampToValueAtTime(level,a+.18*length);
+        gain.gain.exponentialRampToValueAtTime(.0001,a+length);
+        voice.connect(gain);gain.connect(h.bus);voice.start(a);voice.stop(a+length+.02);
+        voice.onended=()=>{voice.disconnect();gain.disconnect()};
+      }
+      if(t>=h.horn){
+        for(const [f,l] of [[126,.105],[169,.082],[252,.041],[378,.021]])call(0,3.6,f*.965,f,f*.98,l);
+        h.horn=t+23+Math.random()*19;
+      }
+      if(t>=h.gull){
+        const f=840+Math.random()*290;
+        for(let i=0;i<2;i++){
+          call(i*.43,.36,f*.76,f*1.24,f*.61,.031);
+          call(i*.43,.35,f*1.53,f*2.47,f*1.23,.009);
+        }
+        h.gull=t+6+Math.random()*9;
+      }
+    }
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)harbourAudio(0,0)});
     // Two seconds of seamless modulated turbine and blade slap, routed through master volume.
     let engine,engineGain,rotorBuffer;
     function rotor(distance){
@@ -58621,7 +58949,7 @@ const audioModule = (() => {
       engineGain.gain.setTargetAtTime(intensity,context.currentTime,.08);
     }
     return {
-      unlock,setVolume,rotor,
+      unlock,setVolume,rotor,harbourAudio,
       slide(material,first){
         if(!ready())return;
         if(first)tone(0,.18,105,40,.13,'triangle');
@@ -58637,9 +58965,37 @@ const audioModule = (() => {
           if(material==='sand')rustle(.04,.1,3360,.65,.075);
         }
       },
-      footstep(metal,crouched,running,landing=false){
+      land(surface,weight){
         if(!ready())return;
-        const gain=(landing?1.52:crouched?.34:running?1.18:1)*(.9+.2*Math.random());
+        const gain=(.48+.73*weight)*(.94+.12*Math.random());
+        if(surface==='metal'){
+          this.footstep(true,false,false,true,gain);
+          return;
+        }
+        const wet=surface==='sea'||surface==='water';
+        tone(0,.19,wet?95:127,42,.29*gain,'triangle');
+        rustle(0,.128,540,.65,.25*gain,'lowpass');
+        if(wet){
+          const deep=surface==='sea';
+          rustle(.008,deep?.39:.18,deep?1030:2150,.58,.52*gain);
+          rustle(.051,.25,3800,.76,.19*gain);
+          for(let j=0;j<(deep?7:4);j++)tone(.04+j*.033,.07,260+Math.random()*420,990,.037*gain);
+        }else if(surface==='wood'){
+          tone(.003,.24,207,183,.18*gain);
+          tone(.02,.175,425,395,.087*gain);
+          rustle(.052,.099,1210,1.65,.24*gain);
+        }else if(surface==='sand'||surface==='soft'){
+          rustle(.009,.28,727,.73,.37*gain);
+          if(surface==='sand')rustle(.046,.24,3480,.66,.145*gain);
+        }else{
+          rustle(.001,.092,1850,.85,.36*gain);
+          rustle(.047,.12,2960,1.04,.18*gain);
+          tone(.03,.14,205,82,.09*gain);
+        }
+      },
+      footstep(metal,crouched,running,landing=false,weight=1){
+        if(!ready())return;
+        const gain=(landing?1.52*weight:crouched?.34:running?1.18:1)*(.9+.2*Math.random());
         tone(0,.098,126,45,.17*gain,'triangle');
         rustle(0,.072,530,.7,.19*gain,'lowpass');
         if(metal){
@@ -58656,9 +59012,9 @@ const audioModule = (() => {
           tone(tap,.55,1245*timbre,1239*timbre,.046*gain);
           tone(tap+.008,.39,1864*timbre,1857*timbre,.024*gain);
           if(landing){
-            tone(0,.42,105,54,.27,'triangle');
-            rustle(.09,.15,820,1.6,.23);
-            tone(.098,.74,426,420,.077);
+            tone(0,.42,105,54,.27*weight,'triangle');
+            rustle(.09,.15,820,1.6,.23*weight);
+            tone(.098,.74,426,420,.077*weight);
           }
         }else{
           rustle(.009,.112,1630+Math.random()*450,.7,.14*gain);
@@ -59096,15 +59452,23 @@ const controlsModule = (() => {
       const wasCrouched=body.crouched;
       // Request standing through movePlayer's headroom check; retry under cover.
       if(autoStand)body.crouched=false;
-      let landed=false;
       for(let i=0;i<count;i++){
-        const impact=!body.grounded&&body.vy < -2;
+        const impact=(!body.grounded&&!body.swimming)?-body.vy:0;
         callbacks.movePlayer(camera.position,dx,dz,body,dt/count);
-        if(impact&&body.grounded&&(body.surface==='deck'||body.surface==='step'))landed=true;
+        // Capture the contact before another substep can carry us off a narrow edge.
+        if(impact>2&&(body.grounded||body.swimming)){
+          stride=0;
+          const {x,y,z}=camera.position,tag=body.surface;
+          const ground=Math.abs(y-body.eye)<.065;
+          const surface=body.swimming?'sea':ground&&puddle(x,z)?'water':
+            tag==='deck'||tag==='step'||tag==='banister'||tag==='metal'?'metal':
+            tag==='wood'||tag==='soft'?tag:
+            ground&&x<33&&!(Math.abs(x)<19&&z>6.5)?'sand':'stone';
+          callbacks.onLand(surface,Math.min(1.35,impact/11));
+        }
       }
       if(!body.crouched)autoStand=false;
       if(body.swimming&&runToggle)setRun(false);
-      if(landed){stride=0;callbacks.onStep(true,body.crouched,false,true)}
       const mx=camera.position.x-startX,mz=camera.position.z-startZ;
       const distance=Math.hypot(mx,mz);
       const divisor=Math.max(dt,distance/speed,1e-6);
@@ -59170,8 +59534,8 @@ const roundModule = (() => {
       combo: 0,
       multiplier: 1,
       reactions: [],
-      hasKey:false,extracted:false,
-      timeLeft: mode==='patrol'?100:mode === 'timed' ? 60 : Infinity,
+      hasKey:false,extracted:false,elapsed:0,
+      timeLeft: mode === 'timed' ? 60 : Infinity,
       done: false,
 
       get accuracy() {
@@ -59185,7 +59549,7 @@ const roundModule = (() => {
       },
 
       get grade() {
-        if(this.mode==='patrol')return !this.extracted?'C':this.timeLeft>=40?'S':this.timeLeft>=15?'A':'B';
+        if(this.mode==='patrol')return !this.extracted?'C':this.accuracy>=75?'S':this.accuracy>=45?'A':'B';
         if (!this.hits) return 'C';
         const accurate = this.accuracy;
         if (accurate >= 90 && this.bullseyes >= this.hits / 2) return 'S';
@@ -59221,7 +59585,9 @@ const roundModule = (() => {
       },
 
       tick(dt) {
-        if ((this.mode !== 'timed' && this.mode!=='patrol') || this.done || !Number.isFinite(dt) || dt <= 0) return;
+        if(this.done||!Number.isFinite(dt)||dt<=0)return;
+        if(this.mode==='patrol'){this.elapsed+=dt;return}
+        if(this.mode!=='timed')return;
         this.timeLeft = Math.max(0, this.timeLeft - dt);
         if (this.timeLeft === 0) this.finish();
       },
@@ -59345,7 +59711,7 @@ const uiModule = (() => {
     ];
     if(round.mode==='patrol'){
       entries[2]=[tr('keyLabel'),round.hasKey?'1/1':'0/1',''];
-      entries[3]=[tr('timeLeft'),Math.ceil(round.timeLeft)+' s',''];
+      entries[3]=[tr('elapsedLabel'),Math.floor(round.elapsed)+' s',''];
     }
     return '<span class="result-grade" aria-label="'+tr('grade')+' ' + round.grade + '">' + round.grade + '</span>' +
       heading(round.mode==='patrol'?tr(round.extracted?'extracted':'failed'):modes[round.mode].name, tr('results')) +
@@ -59435,7 +59801,7 @@ const uiModule = (() => {
     label('accuracy', round.accuracy + '%');
     let limitLabel = tr('timeLeft');
     let limit = '∞';
-    if (round.mode === 'timed'||round.mode==='patrol') {
+    if (round.mode === 'timed') {
       const seconds = Math.ceil(round.timeLeft);
       limit = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     } else if (round.mode === 'reaction') {
@@ -59534,41 +59900,36 @@ function createMiniMap(solids,camera,patrol){
   const base=document.createElement('canvas');
   base.width=canvas.width=672;base.height=canvas.height=368;
   const g=base.getContext('2d'),ctx=canvas.getContext('2d');
-  const X=x=>(x+36)*2.1,Z=z=>(z+52)*4+56;
-  const zones=[[-33,32.8,'A','#304844'],[32.8,152.8,'B','#2c4050'],[152.8,279.2,'C','#694426']];
+  const X=x=>(x+50)*2.02,Z=z=>(z+62)*3.08+56;
+  const zones=[[-47,32.8,'A','#304844'],[32.8,152.8,'B','#2c4050'],[152.8,279.2,'C','#694426']];
   g.fillStyle='#0e191d';g.fillRect(0,0,672,368);
+  g.beginPath();
+  for(const [x,z] of [...perimeter,[279.2,23],[279.2,-49]])g.lineTo(X(x),Z(z));
+  g.closePath();g.strokeStyle='#b7c6c6';g.lineWidth=4;g.stroke();g.save();g.clip();
   for(const [a,b,letter,tint] of zones){
-    g.fillStyle=tint;g.fillRect(X(a),Z(-49),2.1*(b-a),288);
+    g.fillStyle=tint;g.fillRect(X(a),56,2.02*(b-a)+1,312);
   }
   g.strokeStyle='#aecdc31c';g.lineWidth=1;
-  for(let x=-30;x<=256;x+=10){g.beginPath();g.moveTo(X(x),Z(-49));g.lineTo(X(x),356);g.stroke()}
-  for(let z=-45;z<23;z+=10){g.beginPath();g.moveTo(12,Z(z));g.lineTo(660,Z(z));g.stroke()}
+  for(let x=-40;x<=270;x+=10){g.beginPath();g.moveTo(X(x),56);g.lineTo(X(x),368);g.stroke()}
+  for(let z=-60;z<36;z+=10){g.beginPath();g.moveTo(0,Z(z));g.lineTo(672,Z(z));g.stroke()}
   // Project actual collision footprints once. Overhead decks get a separate colour.
   for(const s of solids){
     if(s.highY<.38||s.lowY>2.5&&s.surface!=='deck'||s.hull.length<3)continue;
     g.fillStyle=s.surface==='deck'||s.surface==='step'?'#92b6cd':'#87928a';
     g.beginPath();for(const p of s.hull)g.lineTo(X(p.x),Z(p.z));g.closePath();g.fill();
   }
-  g.strokeStyle='#dee6d4';g.lineWidth=4;g.strokeRect(X(-33),Z(-49),X(279.2)-X(-33),288);
-  g.fillStyle='#226077';g.fillRect(X(256.2),Z(-49),X(279.2)-X(256.2),288);
+  g.fillStyle='#226077';g.fillRect(X(256.2),Z(-49),X(279.2)-X(256.2),Z(23)-Z(-49));
+  g.fillRect(X(240),Z(-20),X(257)-X(240),Z(-6)-Z(-20));
   g.fillStyle='#e1bb84';
-  for(const z of [-25,-1])g.fillRect(X(256.2),Z(z-2),X(268.2)-X(256.2),16);
+  for(const z of [-25,-1])g.fillRect(X(256.2),Z(z-2),X(268.2)-X(256.2),12);
   g.fillStyle='#ffdb54';
   for(const z of [-27,-23,-3,1])g.fillRect(X(264.7)-4,Z(z)-3,8,6);
-  for(const x of [32.8,152.8]){
-    for(const [a,b] of [[-49,-43],[-37,-19],[-13,5],[11,23]]){
-      g.fillStyle='#e8e9d6';g.fillRect(X(x)-2,Z(a),4,(b-a)*4);
-    }
-    for(const z of [-40,-16,8]){
-      g.strokeStyle=x>90?'#ffb446':'#b2f0e1';g.lineWidth=6;
-      g.beginPath();g.moveTo(X(x)-12,Z(z)-7);g.lineTo(X(x),Z(z));g.lineTo(X(x)-12,Z(z)+7);g.stroke();
-    }
-  }
+  g.restore();
   g.strokeStyle='#7affda';g.lineWidth=4;g.setLineDash([6,5]);
   g.beginPath();g.moveTo(X(75),Z(-25));g.lineTo(X(105.56),Z(-25));g.stroke();g.setLineDash([]);
-  g.fillStyle='#12343ae8';g.fillRect(X(60),Z(-43.58),36*2.1,60);
+  g.fillStyle='#12343ae8';g.fillRect(X(60),Z(-43.58),36*2.02,46);
   g.strokeStyle='#7affda';g.lineWidth=3;
-  g.strokeRect(X(60),Z(-43.58),36*2.1,60);
+  g.strokeRect(X(60),Z(-43.58),36*2.02,46);
   g.beginPath();g.moveTo(X(87),Z(-32));g.lineTo(X(87),Z(-25));g.stroke();
   g.fillStyle='#a6fff3';g.font='bold 21px monospace';g.fillText('OFFICE',X(78)-38,Z(-36)+5);
   for(const x of [75,105.56]){
@@ -59590,10 +59951,10 @@ function createMiniMap(solids,camera,patrol){
     zones.forEach(([a,b,letter,tint],i)=>{
       const selected=pos.x>=a&&pos.x<b;
       ctx.fillStyle=selected?'#ffe09a':i===2?'#ffac54':tint;
-      ctx.fillRect(X(a),6,2.1*(b-a)-2,52);
+      ctx.fillRect(X(a),6,2.02*(b-a)-2,52);
       ctx.fillStyle=selected||i===2?'#18211f':'#e0ede9';
       ctx.font='bold 31px sans-serif';
-      ctx.fillText(letter+' '+(names[lang]||names.en)[i],X((a+b)/2),33,2.1*(b-a)-13);
+      ctx.fillText(letter+' '+(names[lang]||names.en)[i],X((a+b)/2),33,2.02*(b-a)-13);
     });
     for(const goal of patrol.markers){
       ctx.save();ctx.translate(X(goal.x),Z(goal.z));ctx.rotate(Math.PI/4);
@@ -59623,7 +59984,7 @@ function createPatrol(T,scene,range,camera){
   function joint(parent,x,y,z){
     const o=new T.Object3D();parent.add(o);o.position.set(x,y,z);return o;
   }
-  const routes=patrolBlocks.concat([-37,-13,11].flatMap(z=>[101,119,163,182,201,220,239].map(x=>[x,z])))
+  const routes=patrolBlocks.concat(portLoops)
     .map(([x,z])=>[[x-7,z-8],[x+7,z-8],[x+7,z+8],[x-7,z+8]]);
   // Cache walkable detours around each block. Reject paths near walls or stairs.
   const sample=new T.Vector3();
@@ -59946,7 +60307,7 @@ function createPatrol(T,scene,range,camera){
     const goal=loose?drop:carrier?carrier.root.position:sea?rescueBuoy:pad.position;
     const x=goal.x-camera.position.x,z=goal.z-camera.position.z;
     const d=Math.hypot(x,z);
-    const t=100-round.timeLeft;
+    const t=round.elapsed;
     const angle=Math.atan2(x,-z)+camera.rotation.y;
     arrow.style.transform='rotate('+angle+'rad)';
     hud.style.color=carrier&&!loose?'#ffda64':'#62ffe1';
@@ -59966,7 +60327,7 @@ function createPatrol(T,scene,range,camera){
     if(round.hasKey && ((controls.swimming && distance(rescueBuoy)<=2) ||
         (distance(helipad)<=helipad.r&&controls.grounded&&Math.abs(controls.feet-helipad.y)<.03))){
       round.bySea=controls.swimming;round.extracted=true;pad.visible=false;hud.hidden=true;
-      const bonus=1000+Math.floor(round.timeLeft)*10;
+      const bonus=1000;
       round.score+=bonus;round.finish();return bonus;
     }
     return 0;
@@ -60102,7 +60463,7 @@ let splash=()=>{},wetData;
 const seaRings=new Float32Array(16*4);
 let nextRipple=0;
 function puddle(x,z){
-  if(x>=256.2||z< -49||baseHeight(x,z)<0)return false;
+  if(inSea(x,z)||z< -49||baseHeight(x,z)<0)return false;
   if(!graphicsHigh)return lowPools.some(([a,b,w,h])=>((x-a)/w)**2+((z-b)/h)**2<1);
   if(!wetData)return false;
   const read=k=>wetData[4*((Math.floor(z*k*512)&511)*512+(Math.floor(x*k*512)&511))];
@@ -60468,7 +60829,7 @@ function createDetail(T,renderer,scene,camera,range){
         vec4 v=invProj*vec4(tex*2.-1.,1.,1.);
         vec3 dir=mat3(viewWorld)*normalize(v.xyz);
         vec3 world=viewWorld[3].xyz+dir*z*length(v.xyz)/abs(v.z);
-        if(abs(world.y)<.048&&z>1.&&world.x<256.2&&world.z>=-49.&&viewWorld[3].y>0.){
+        if(abs(world.y)<.048&&z>1.&&world.x<256.2&&(world.x<240.||abs(world.z+13.)>=7.)&&world.z>=-49.&&viewWorld[3].y>0.){
           vec2 st=world.xz;
           float coverage=texture2D(grime,st*.041).r*.64+texture2D(grime,st*.155).r*.26+texture2D(grime,st*.7).r*.1;
           float wet=smoothstep(.49,.56,coverage);
@@ -60558,7 +60919,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   const red = new T.Color(0xb91c1c);
   const ash = new T.Color(0xcbd5e1);
   const coal = new T.Color(0x1e293b);
-  let fuse = 0, spin = 0, flashAge = 1, shake = 0;
+  let fuse = 0, spin = 0, flashAge = 1, shake = 0, listener;
 
   function detail(geometry, color, x, y, z) {
     const material = new T.MeshStandardMaterial({ color, flatShading:true });
@@ -60622,6 +60983,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   function toss(camera, inherited) {
     if (fuse > 0) return;
     switchBody();
+    listener=camera.position;
     camera.getWorldDirection(direction);
     prop.position.copy(camera.position);
     velocity.copy(direction).multiplyScalar(13);
@@ -60760,7 +61122,8 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     prop.removeFromParent();
     throwButton.disabled = false;
     flashAge = 0;
-    shake = .55;
+    const distance=listener.distanceTo(prop.position);
+    shake=(immersed?.1375:.55)*Math.max(0,1-distance/42)**2;
     lamp.position.copy(prop.position);
     lamp.color.setHex(0xff8c24);
     const q=prop.position;
@@ -60769,7 +61132,6 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       flashPower=graphicsHigh?22:10;
       lamp.position.y=seaY+.1;
       lamp.color.setHex(0x68dbff);
-      shake=.31;
       splash(q.x,seaY,q.z,5);
       return;
     }
@@ -60902,9 +61264,12 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     flashAge+=dt;
     lamp.intensity=flashPower*Math.max(0,1-flashAge/.35)**2.5;
     shake*=Math.exp(-12*dt);
+    if(shake<.001)shake=0;
   }
   function update(dt) {
-    if (!fuse && !particles.length) return;
+    // Water spray belongs to ballistics. The independent flash and camera impulse
+    // must keep ticking even when the grenade itself has no remaining particles.
+    if (!fuse && !particles.length && !shake && flashAge>=.35) return;
     if(fuse&&fineBody.visible!==graphicsHigh)switchBody();
     while (fuse>0 && dt>0) {
       const step=Math.min(dt,fuse,1/90,radius*.4/Math.max(1,velocity.length()));
@@ -60937,7 +61302,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       }
       fuse-=step;
       dt-=step;
-      if (particles.length) advance(step);
+      if (particles.length || shake || flashAge<.35) advance(step);
       if (fuse<=1e-9) {
         fuse=0;
         burst();
@@ -60989,6 +61354,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   let round = createRound('free');
   let equipment = 1, magazines = weaponData.map(w => w.capacity);
   let firing = false, ads = false, cooldown = 0, reloadRemaining = 0, boltDelay = 0;
+  let landingAge=1,landingPower=0;
   let recoil = 0, roll = 0, priorKick = 0, slideRoll=0;
   let ballistics,dust,swimClock=0;
   let patrol, grenade, controls, weapons, targets, range, renderer, camera, scene, raycaster, center;
@@ -61216,6 +61582,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   function prepareRound(mode) {
     round = createRound(mode);
     firing = false; ads = false; cooldown = 0; reloadRemaining = 0; boltDelay = 0;
+    landingAge=1;landingPower=0;
     recoil = 0; roll = 0; priorKick = 0; slideRoll=0;
     magazines = weaponData.map(w => w.capacity);
     grenade?.reset();ballistics?.reset();dust?.reset();
@@ -61348,6 +61715,16 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     detail.set(settings.high);
     controls = createControls(THREE,camera,canvas,{
       movePlayer:range.movePlayer,
+      onLand:(material,power)=>{
+        audio.land(material,power);
+        landingAge=0;
+        landingPower=power*(material==='sea'?.078:material==='soft'?.109:.154);
+        if(material==='sea'||material==='water'){
+          const {x,z}=camera.position,sea=material==='sea';
+          splash(x,sea?-1.18:0,z,(sea?2.25:1.38)*power);
+          if(sea)swimClock=.4;
+        }
+      },
       onStep:(...args)=>{
         audio.footstep(...args);dust.step(...args);
         const {x,z}=camera.position;
@@ -61426,6 +61803,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       }
       range.focus(Math.min(graphicsHigh?264:251,Math.max(0,camera.position.x)));
       range.update(dt);
+      audio.harbourAudio((state==='playing'||state==='departing')&&!document.hidden?camera.position.x:0,camera.position.z);
       audio.rotor((state==='playing'||state==='departing')&&round.mode==='patrol'&&!document.hidden
         ?Math.hypot(camera.position.x-helipad.x,camera.position.y-helipad.y-2,camera.position.z-helipad.z):Infinity);
       weapons.update(dt,{ads,moving:state==='playing'&&controls.moving,sprinting:controls.sprinting,sliding:controls.sliding,crouching:controls.crouching,reloading:reloadRemaining>0,remaining:reloadRemaining,active:state==='playing'});
@@ -61434,6 +61812,15 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       updateCompass(camera.rotation.y);
       drawMap(now);terminal.update(now);
       steadyPosition.copy(camera.position);
+      // Render only: dip on compression, then a smaller opposing rebound.
+      // The restored simulation camera keeps the actual feet and aim stable.
+      if(state==='playing'&&landingAge<.32){
+        const t=landingAge;
+        const magnitude=landingPower*(ads?.55:1)*Math.exp(-13*t);
+        camera.position.y-=magnitude*Math.sin(31*t+.42);
+        camera.position.x+=magnitude*.103*Math.sin(62*t);
+        landingAge+=dt;
+      }
       if (state==='playing' && grenade.shake>.001) {
         camera.position.addScaledVector(centerShake.randomDirection(),grenade.shake);
       }

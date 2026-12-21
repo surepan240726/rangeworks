@@ -55535,7 +55535,7 @@ const sceneModule = (() => {
     const transform = new THREE.Object3D();
     const reusableColor = new THREE.Color();
     function part(shape, x, y, z, w, h, d, color, rx = 0, ry = 0, rz = 0, casts = true, solid = true) {
-      const key = shape + casts + (inRange?"_range":"");
+      const key = shape + casts + (inRange==="ridge"?"_ridge":inRange?"_range":"");
       if (!batches.has(key)) batches.set(key, {shape, casts, inRange, items: []});
       transform.position.set(x, y, z);
       transform.rotation.set(rx, ry, rz);
@@ -56061,7 +56061,7 @@ const sceneModule = (() => {
     // Retaining faces and exposed mountain outcrops follow the same survey.
     for(let i=1;i<perimeter.length;i++){
       const [a,b]=perimeter[i-1],[c,d]=perimeter[i];
-      if(a===33&&c===-33)continue; // numbered backstop
+      if((a===33&&c===-33)||(a===119&&c===105))continue; // numbered backstop
       const dx=c-a,dz=d-b,len=Math.hypot(dx,dz),ang=-Math.atan2(dz,dx);
       const n=Math.ceil(len/5.8),rocky=(a+c)/2<36||i===12||i===13||i===28||i===29;
       for(let j=0;j<n;j++){
@@ -56093,69 +56093,36 @@ const sceneModule = (() => {
       crate(x,0,z,1.9,.13);crate(x+2.31,0,z-.17,1.55,-.07);
       crate(x,1.9,z,1.28,.15);
     }
-    // The valley and depot meet only at this cast-concrete tunnel.
-    // The rock spine continues past the outer embankments on both ends.
-    const passZ=-15;
-    for(const [a,b] of [[-51,-18.3],[-11.7,25]]){
-      box(29.5,3.89,(a+b)/2,2.9,8.02,b-a,'#596259');
-      const n=Math.ceil((b-a)/4.6);
-      for(let k=0;k<n;k++){
-        const z=a+(k+.5)*(b-a)/n,h=6.5+2*Math.cos(.46*z);
-        const dz=Math.min(4.82,Math.abs(z-passZ)-3.37);
-        part('rock',29.38,2.27,z,3.59,h,dz,'#69726a',0,0,0);
-        part('rock',29.65,6.52,z,3.18,3+1.75*Math.sin(z),dz,'#7b8376',0,0,0);
-        if(k%2===0)for(let m=0;m<3;m++)part('fir',29,8.75+1.51*m,z,2.25-m*.45,3.6,2.25-m*.45,foliage[k%3][m],0,0,0,true,false);
-      }
+    // Low, disconnected spurs leave the entire valley floor open during training.
+    for(const [x,z,w] of [[29,-43,4],[30,-31,3],[29,-8,2.9],[31,15,3.5]]){
+      part('rock',x,.4,z,w,3.3,w*1.26,'#6d7769',.08,.32,.14);
+      part('rock',x+1,.1,z+2.7,w*.84,1.8,w,'#808275',.16,.77,0);
     }
-    box(30,4.91,passZ,10.12,1.3,8.14,'#737e7e');
-    part('rock',30,6.23,passZ,5.25,3.25,6.09,'#6c756a',0,0,0);
-    part('rock',28.5,7.32,passZ+2.34,3.9,3.54,4.31,'#838c7b',0,0,0);
-    for(const s of [-1,1]){
-      box(30,2.13,passZ+s*3.57,10.12,4.28,.92,'#808c8b');
-      box(30,1.12,passZ+s*3.1,10,.16,.051,'#ffa839');
-      for(const x of [25.18,27.54,30,32.46,34.82]){
-        box(x,2.11,passZ+s*3.04,.28,4.23,.15,steel);
-        if(s>0)box(x,4.13,passZ,.29,.2,6.13,steel);
-        for(let j=0;j<3;j++)box(x,.3+.58*j,passZ+s*3.03,.32,.25,.18,warning);
-      }
-      const x=30+s*5.09;
-      box(x,4.75,passZ,.16,1.4,8.23,'#25363d');
-      picture(lettering(s>0?'A   /   RANGE':'B   /   DEPOT','#ffcd62'),x+s*.086,4.74,passZ,5.8,1.12,0,s*halfPi);
-      paintedStripe(30,.014,passZ+s*2.62,10,.012,.098,warning);
+    // In operations the full ridge replaces the horizon. Each visible outcrop
+    // owns its collision footprint, even where the spine bends at the perimeter.
+    const ridgeProps=[],ridgeStart=collision.shapes.length;
+    inRange='ridge';
+    for(let i=0;i<21;i++){
+      const z=-54+4*i,u=Math.sin(i*1.72),v=Math.cos(i*.91);
+      const x=29.6+.65*v,h=7+2.7*v+1.5*u;
+      part('rock',x,2.4,z,4.9+.33*u,h+2,6.9,'#6d7367',.08*u,.3*v,.07*u);
+      part('rock',x-2.9,4,z+.92,4.2,h+3.4,6.3,'#818779',.2*v,.35*u,-.1);
+      part('rock',x+2,1.02,z-1,3.2,3+.95*v,3.9,'#717664',.23,.16*u,.18*v);
+      if(i%3!==1)part('rock',x+4.1,.05,z+.85,1.77+.35*u,1.3+.62*v,2.2,'#777968',.06,.66,.11);
     }
-    for(const x of [26.25,28.75,31.25,33.75]){
-      box(x,4.18,passZ,.26,.16,2.52,'#efffff');
-      paintedStripe(x,.014,passZ,1.22,.01,.091,'#ffe9af');
-    }
-    // Static collision is indexed once and toggled with its visible assembly.
-    const seal=new THREE.Group();root.add(seal);
-    const slabGeo=new THREE.BoxGeometry(),coats=new Map();
-    function plated(x,y,z,w,h,d,color){
-      if(!coats.has(color))coats.set(color,new THREE.MeshLambertMaterial({color}));
-      const m=new THREE.Mesh(slabGeo,coats.get(color));
-      m.scale.set(w,h,d);m.position.set(x,y,passZ+z);m.updateMatrix();
-      m.castShadow=m.receiveShadow=true;seal.add(m);return m;
-    }
-    const shutter=plated(34.54,2.1,0,.35,4.28,6.26,0x25353d);
-    collision.add(slabGeo,shutter.matrix,'blastDoor');
-    const sealHull=collision.shapes.at(-1);
-    for(const s of [-1,1]){
-      plated(34.726,2.1,1.53*s,.061,3.98,2.97,0x566972);
-      for(let j=0;j<4;j++)plated(34.78,.65+j*.94,1.53*s,.074,.12,2.98,0x324550);
-      plated(34.802,2.1,.16*s,.135,4.04,.16,0xffb535);
-      plated(34.8,2.1,2.73*s,.13,4.04,.14,0x203039);
-      plated(34.88,2.58,2.34*s,.11,.18,.39,0xff5329);
-    }
-    for(let k=0;k<12;k++)plated(34.88,.33,-2.75+k*.5,.08,.32,.23,k%2?0x151c20:0xffac34);
-    // International closed-access pictogram, visible from the depot.
-    plated(34.91,2.25,0,.092,1.11,1.36,0xaf342b);
-    plated(34.97,2.25,0,.047,.194,1,0xfff5d5);
+    inRange=false;
+    const ridgeSolids=collision.shapes.slice(ridgeStart);
+    for(const shape of ridgeSolids){shape.disabled=true;shape.ridge=true}
     function isolate(value){
-      isolated=Boolean(value);seal.visible=isolated;sealHull.disabled=!isolated;
+      isolated=Boolean(value);
+      for(const shape of ridgeSolids)shape.disabled=!isolated;
       for(const obj of trainingProps)obj.visible=!isolated;
-      for(const obj of lowWorld)if(obj.userData.trainingOnly)obj.visible=!isolated&&!highWorld?.visible;
+      for(const obj of ridgeProps)obj.visible=isolated;
+      for(const obj of lowWorld){
+        if(obj.userData.trainingOnly)obj.visible=!isolated&&!highWorld?.visible;
+        if(obj.userData.ridge)obj.visible=isolated&&!highWorld?.visible;
+      }
     }
-    seal.visible=false;sealHull.disabled=true;
     function roadSign(x,z,label,angle,tint){
       if(angle<0)for(const side of [-1,1])box(x,1.7,z+side*1.38,.13,3.4,.13,steel);
       if(angle<0)box(x,2.85,z,.17,1.24,3.49,steel);
@@ -56198,7 +56165,58 @@ const sceneModule = (() => {
       }
     }
     depotLane([[35,-15],[49,-15],[54.5,-10],[54.5,-1],[94,-1],[110,-8],[122,-8],[133,-2],[151,-2]],4.6);
-    depotLane([[109,-47],[109,-30],[110,-8],[119,4],[131,11],[150,11]],4.1);
+    // North freight checkpoint. Two lanes converge beyond the secured perimeter.
+    const gateArms=[],gateLights=[];
+    pavement(91,134,-113,-62,0x899188);
+    part('box',113,-.012,-68,15,.046,91,'#4a5458',0,0,0,false,false);
+    for(let z=-110;z<-24;z+=4)paintedStripe(113,.021,z,.14,.014,2,warning);
+    for(const side of [-1,1]){
+      const x=113+4*side,edge=113+side*7;
+      paintedStripe(edge,.022,-68,.17,.018,91,'#ffeecc');
+      paintedStripe(x,.023,-46.5,5.9,.018,.31,'#ffffdf');
+      for(let j=0;j<24;j++)paintedStripe(edge-side*.34,.023,-46+j*.15,.38,.021,.07,steel);
+      for(let j=0;j<9;j++){
+        const z=-65-j*5.1;
+        part('rock',113+side*(14+j%3),-.5,z,5+j%3,7+j%4,6,'#606856',.16,j,.1,true,false);
+        part('fir',113+side*(10.5+j%2),5,z,2,10,2,'#4b694c',0,0,0,true,false);
+      }
+      for(let z=-102;z<-49;z+=11){
+        box(edge,2.82,z,.11,5.64,.11,steel);
+        paintedStripe(edge-side*.79,5.67,z,1.69,.11,.17,steel);
+        paintedStripe(edge-side*1.47,5.58,z,.55,.08,.32,'#fff4c7');
+      }
+      const arm=new THREE.Group();arm.position.set(edge,1.14,-50);
+      root.add(arm);gateArms.push(arm);
+      const strip=new THREE.BoxGeometry(.5,.17,.13);
+      for(let j=0;j<12;j++){
+        const panel=new THREE.Mesh(strip,new THREE.MeshStandardMaterial({color:j%2?0xefe7ce:0xc7371b}));
+        panel.position.x=-side*(j+.5)*.5;arm.add(panel);
+      }
+      const lamp=new THREE.Mesh(new THREE.BoxGeometry(.26,.42,.44),new THREE.MeshBasicMaterial({color:0xff4116}));
+      lamp.position.set(edge,1.8,-50);root.add(lamp);gateLights.push(lamp);
+      box(edge,.72,-50,.58,1.44,.54,warning);
+      // The closed boom blocks passage only after the passenger has disembarked.
+      collision.add(geometries.box,new THREE.Matrix4().makeScale(6.5,3.9,.14).setPosition(x,1.94,-50),'metal');
+      for(const sign of [-1,1])picture(lettering(side<0?'01  /  IN':'02  /  OUT','#fff8db','#243646'),x,4.96,-50+sign*.46,5,.85,0,sign<0?Math.PI:0);
+    }
+    for(const x of [105.65,120.35]){
+      box(x,2.5,-50.48,.55,5,1,steel);
+      box(x,4.96,-50,7.1,1,.88,steel);
+      for(let j=0;j<5;j++)box(x,.33+j*.52,-50.48,.58,.26,1.04,warning);
+    }
+    box(105.36,1.9,-49.59,1,3.8,1.52,steel);
+    box(119.9,1.9,-52.6,1.77,3.8,5.35,steel);
+    box(113,.67,-50,2,1.34,4,steel);
+    box(113,1.91,-50,1.91,1.14,3.64,'#52808a');
+    box(113,2.59,-50,2.24,.24,4.31,warning);
+    box(113,1.91,-50,1.96,1.15,.1,steel);
+    box(113,4.97,-50,8.1,1,.88,steel);
+    part('box',113,-.024,-19,14,.06,7,'#4a5458',0,0,0,false,false);
+    for(let j=0;j<15;j++){
+      const theta=Math.PI*(j+.5)/15;
+      part('box',113-4*Math.cos(theta),.024,-21+4*Math.sin(theta),.56,.014,.11,warning,0,-Math.PI/2+theta,0,false,false);
+    }
+    depotLane([[109,-22],[110,-8],[119,4],[131,11],[150,11]],4.1);
     depotLane([[54,-46],[54,-30],[54.5,-10]],4.1);
     depotLane([[109,-25],[136,-25],[148,-19]],4.2);
     // Two freight bridges, a crosswalk and a raised observation deck.
@@ -56281,8 +56299,8 @@ const sceneModule = (() => {
     rail(53.04,3.6,-13,20.6,true);
     rail(55.96,3.6,-20.15,6.3,true);
     rail(55.96,3.6,-8.35,11.3,true);
-    // A separate spur leaves the main bridge clear below the lookout.
-    deck(58,3.6,-15.5,4,3);
+    // Short sill between bridge edge and the first riser.
+    deck(56.075,3.6,-15.5,.15,2.6);
     stairs(56.1,3.6,-15.5,1,19,2.6);
     // Rooftop landing zone, flush with the last tread.
     const {x:hx,y:hy,z:hz,r:hr}=helipad;
@@ -56416,15 +56434,15 @@ const sceneModule = (() => {
     hall(101,-37,'B  /  06','#d06e37');
     hall(141,11,'B  /  11','#257873');
     for(const s of [-1,1]){
-      const x=119+s*3.4;
+      const x=125+s*3.4;
       box(x,4.4,-38,2.45,8.8,5.77,millRed);
       for(const y of [1,3,5,7,9])box(x,y,-38,2.62,.31,5.97,millDark);
       part('cylinder',x,11,-38,1.12,4,1.12,'#d2cab6');
       part('cylinder',x,13.24,-38,1.2,.48,1.2,'#c14c31');
       box(x,1,-33,3.8,2,1.12,steel);
     }
-    box(119,6.8,-38,8.4,1.28,3.4,steel);
-    picture(lettering('F  /  09'),119,6.8,-36.26,4,1.05);
+    box(125,6.8,-38,8.4,1.28,3.4,steel);
+    picture(lettering('F  /  09'),125,6.8,-36.26,4,1.05);
     container(140,0,-36,9,-.3,blue,'B  /  10');
     bags(138,-40,7,.1);crate(144,0,-40,1.08);
     // Elevated east transfer: an L-shaped spur links to the furnace access stair.
@@ -56451,7 +56469,7 @@ const sceneModule = (() => {
     rail(138.5,3.6,-31.47,7,false);
     rail(132.08,3.6,-33,3.18,true);
     box(141.3,1.69,-33,.51,3.38,.51,steel);
-    for(const [x,z,length,a] of [[97,10,8,1.42],[105.1,11,7,1.39],[119,14,9,-.44],[113,-14,5,1.15]]){
+    for(const [x,z,length,a] of [[97,10,8,1.42],[105.1,11,7,1.39],[119,14,9,-.44],[117,-12,5,1.15]]){
       container(x,0,z,length,a,ochre,'B  /  08');
     }
     for(const z of [-25,-1]){
@@ -56616,15 +56634,15 @@ const sceneModule = (() => {
     }
     // Open-front transit shed with sawtooth canopy.
     for(const z of [-28.4,-21.6]){
-      box(119,2.4,z,10,4.8,.2,'#315468');
-      box(119,4.42,z,10.1,.36,.22,portGold);
-      for(let x=114;x<=124;x+=2)box(x,2.4,z,.12,4.81,.32,portInk);
+      box(125,2.4,z,10,4.8,.2,'#315468');
+      box(125,4.42,z,10.1,.36,.22,portGold);
+      for(let x=120;x<=130;x+=2)box(x,2.4,z,.12,4.81,.32,portInk);
     }
-    box(119,4.62,-25,10.6,.63,7.32,'#43606e');
-    for(const x of [113.65,124.35])picture(lettering('WH  /  03','#ffe19e'),x,4.61,-25,4,.58,0,x<119?-halfPi:halfPi);
+    box(125,4.62,-25,10.6,.63,7.32,'#43606e');
+    for(const x of [119.65,130.35])picture(lettering('WH  /  03','#ffe19e'),x,4.61,-25,4,.58,0,x<125?-halfPi:halfPi);
     for(let i=0;i<4;i++){
-      box(115.25+i*2.5,5.28,-25,2.54,.18,7.65,'#87a2a9',0,0,-.28);
-      box(114.08+i*2.5,5.23,-25,.12,.76,7.25,'#384d59');
+      box(121.25+i*2.5,5.28,-25,2.54,.18,7.65,'#87a2a9',0,0,-.28);
+      box(120.08+i*2.5,5.23,-25,.12,.76,7.25,'#384d59');
     }
     // B1 utility runs and weathering. Small fittings share the scenery batches.
     function serviceDetails(){
@@ -57327,6 +57345,8 @@ const sceneModule = (() => {
         }
         function reset(){
           stage.visible=false;rider.visible=false;mode='';t=0;
+          for(const arm of gateArms)arm.rotation.z=0;
+          for(const light of gateLights)light.material.color.setHex(0xff4116);
           if(rider.parent!==group)group.add(rider);
         }
         function start(kind){
@@ -57338,10 +57358,10 @@ const sceneModule = (() => {
         function tick(camera,dt){
           if(!mode)return true;
           t+=dt;
-          const airlift=mode==='air',duration=airlift?4.6:4;
+          const airlift=mode==='air',duration=airlift?4.6:9.3;
           const wide=Math.min(1.85,Math.max(1,1/camera.aspect));
           const merge=ease(duration-1.1,1.1);
-          const dip=airlift?3.09:2.04;
+          const dip=airlift?3.09:4.74;
           const settle=Math.sin(Math.PI*ease(dip,.39)),stride=ease(dip+.28,.82);
           let hanging=0;
           if(airlift){
@@ -57363,19 +57383,37 @@ const sceneModule = (() => {
             look.set(171.75,rider.position.y+.52-.23*down,-23);
             approach.set(172,1.75,-23);
           }else{
-            const drive=5.7*Math.pow(Math.max(0,1-t/1.29),2);
-            const launch=ease(1.33,.54),hop=ease(1.59,.48);
-            truck.position.set(109,.03*Math.sin(t*21)*(drive/5.7),-31+drive-3.34*ease(2.73,1.6));
+            const open=ease(.18,.82)-ease(2.29,.78),exit=ease(6.55,.86)-ease(8.75,.54);
+            for(const [i,lift] of [open,exit].entries()){
+              gateArms[i].rotation.z=(i?-1:1)*lift*1.47;
+              gateLights[i].material.color.setHex(lift>.86?0x33ff99:0xff4116);
+            }
+            const drive=(t<2.79?3.39-t:.6*Math.pow(Math.max(0,(3.99-t)/1.2),2))*16;
+            const launch=ease(4.03,.54),hop=ease(4.29,.48);
+            const u=Math.max(0,t-5.58),s=u<.72?5.8*u*u:8.352*(u-.36);
+            const theta=Math.min(Math.PI,s/4),out=Math.max(0,s-Math.PI*4);
+            truck.position.set(113-4*Math.cos(theta),.018*Math.sin(t*21)*Math.min(1,drive+u*2),
+              -21-drive+4*Math.sin(theta)-out-out*out*.255);
+            truck.rotation.y=Math.PI+theta;
             rider.position.set(109,1.99+.17*Math.sin(launch*Math.PI)-1.1*hop-.23*settle,
-              -28.6+drive+1.56*launch+1.04*stride);
-            rider.rotation.set(.19*(1-hop)+.33*settle,0,0,'YXZ');
-            camera.position.set(109+wide*(4.85-ease(.3,2.28)*2.91),2.36-.76*hop,-20.14-4.9*ease(.19,2.48));
-            look.set(109,rider.position.y+.16,rider.position.z-1.1+1.44*hop);
+              -23.4-drive-1.56*launch-1.04*stride);
+            rider.rotation.set(.19*(1-hop)+.33*settle,Math.PI,0,'YXZ');
+            if(t<2.34){
+              camera.position.set(108.5+1.56*t,2.38+.25*t,-37+t*1.7);
+              look.set(109,1.4,truck.position.z+1);
+            }else if(t<5.73){
+              const close=ease(2.4,2.3);
+              camera.position.set(109+wide*(5.2-2.28*close),3.6-2.02*close,Math.max(-45,-31-drive));
+              look.set(109,rider.position.y+.11,rider.position.z+1.66-1.62*close);
+            }else{
+              camera.position.set(105.96,5.75+1.5*ease(5.8,1.68),-15.8);
+              look.copy(truck.position);look.y+=1.25;
+            }
             approach.set(109,1.75,-26);
           }
           for(const {leg,knee,arm,side} of limbs){
             const running=side*.58*Math.sin(stride*Math.PI*2);
-            const kick=airlift?0:Math.sin(Math.PI*ease(1.35,.76));
+            const kick=airlift?0:Math.sin(Math.PI*ease(4.05,.76));
             leg.rotation.x=running-(.61+side*.31)*hanging-.78*settle-(.56+side*.38)*kick;
             knee.rotation.x=Math.max(0,running)*1.5+.68*hanging+1.31*settle+.4*kick;
             arm.rotation.x=-.18-running-(1.73+side*.71)*hanging-.42*settle-.48*kick;
@@ -57728,7 +57766,8 @@ const sceneModule = (() => {
       for(let i=0;i<items.length;i++){
         mesh.setMatrixAt(i,items[i][0]);mesh.setColorAt(i,reusableColor.set(items[i][1]));
       }
-      if(inRange)mesh.userData.trainingOnly=true;
+      if(inRange==='ridge'){mesh.userData.ridge=true;mesh.visible=isolated}
+      else if(inRange)mesh.userData.trainingOnly=true;
       lowWorld.push(mesh);mesh.userData.skyCloud=shape==='cloud'&&!casts;
       mesh.castShadow=casts;mesh.receiveShadow=shape!=='cloud'||casts;root.add(mesh);
     }
@@ -57922,7 +57961,8 @@ const sceneModule = (() => {
           col.lerp(new T.Color(.27,.26,.25),.09);
           mesh.setColorAt(i,col);mesh.setMatrixAt(i,matrix);
         });
-        if(inRange){trainingProps.push(mesh);mesh.visible=!isolated}
+        if(inRange==='ridge'){ridgeProps.push(mesh);mesh.visible=isolated}
+        else if(inRange){trainingProps.push(mesh);mesh.visible=!isolated}
         mesh.castShadow=casts;mesh.receiveShadow=true;real.add(mesh);
       }
     }
@@ -57972,7 +58012,7 @@ const sceneModule = (() => {
   function selectWorld(high){
     if(high&&!highWorld)highWorld=buildWorld();
     if(highWorld)highWorld.visible=high;
-    lowWorld.forEach(obj=>obj.visible=!high&&!(isolated&&obj.userData.trainingOnly));
+    lowWorld.forEach(obj=>obj.visible=!high&&!(isolated&&obj.userData.trainingOnly)&&(!obj.userData.ridge||isolated));
   }
     let elapsed=0;
     return {
@@ -58244,7 +58284,7 @@ const localeModule = (() => {
       viewport:'3D 靶场', canvas:'3D 射击区，点击进入训练', direction:'朝向', stats:'回合统计', score:'得分', accuracy:'命中率', timeLeft:'剩余时间', ammoLeft:'剩余弹数', reactionTargets:'反应靶', combo:'连击倍率',
       moveStick:'移动摇杆', reload:'换弹', mapName:'小地图', quality:'画质',lowDetail:'低模',highDetail:'高画质 · 写实', crouch:'下蹲', sprint:'跑步', slide:'滑铲', runButton:'摇杆旁跑步键切换', howSlide:'跑步时下蹲，再按取消或跳起借势前冲', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
       weapon0:'战术手枪', weapon1:'突击步枪', weapon2:'狙击步枪', move:'移动', shoot:'射击', leftClick:'左键射击', rightClick:'右键瞄准', alpine:'高山靶场', close:'关闭',
-      modeFree:'自由训练', modePatrol:'撤离', elapsedLabel:'行动用时', patrolDesc:'不限时。击败金标目标，拾取密钥，从直升机或货轮撤离。', huntBot:'击败目标',searchArea:'搜索金色区域',spotted:'发现目标',neutralized:'击败',dmgHead:'头部',dmgBody:'躯干',dmgLimb:'四肢',dmgBlast:'爆炸', scanBots:'转身寻找目标', takeKey:'拾取密钥', evacuate:'直升机撤离', lifebuoy:'货轮救生圈', extracted:'撤离成功', failed:'撤离失败', keyLabel:'密钥', modeTimed:'限时挑战', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
+      modeFree:'自由训练', modePatrol:'撤离', elapsedLabel:'行动用时', patrolDesc:'不限时。击败分散巡逻的金标目标，收集 3 把密钥，从直升机或货轮撤离。', huntBot:'击败目标',searchArea:'搜寻密钥目标',spotted:'发现目标',neutralized:'击败',dmgHead:'头部',dmgBody:'躯干',dmgLimb:'四肢',dmgBlast:'爆炸', scanBots:'转身寻找目标', takeKey:'拾取密钥', evacuate:'直升机撤离', lifebuoy:'货轮救生圈', extracted:'撤离成功', failed:'撤离失败', keyLabel:'密钥', modeTimed:'限时挑战', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
       chooseMode:'选择训练模式', rangeSettings:'靶场设置', volume:'音效音量', sensitivity:'视角灵敏度', done:'完成',
       turnView:'转动视角', touchMove:'左侧摇杆', touchLook:'滑动右侧画面', fireButton:'按住开火键并拖动视角', touchAim:'轻点准星键', touchReload:'环形箭头键', touchWeapons:'底部武器栏', mouseMove:'移动鼠标', mouseFire:'鼠标左键', mouseAim:'单击鼠标右键切换', pauseTraining:'暂停训练',
       results:'训练结算', totalScore:'总得分', bullseyes:'靶心命中', averageReaction:'平均反应时间', times:'次', grade:'综合评级', restart:'再来一局', changeMode:'切换模式', paused:'训练已暂停', resume:'继续训练', finish:'结束训练', bullseye:'靶心',
@@ -58255,14 +58295,14 @@ const localeModule = (() => {
       tabletTitle:"Training tablet",tabletHint:"Find Time Attack and Reaction on the tablet on the right-hand bench at the Zone A spawn.",
       termUse:"Use terminal",termOnline:"System online",termModule:"Graphics module detected",termTitle:"Developer terminal",termStandard:"Standard graphics",termExperimental:"Experimental graphics",termExit:"Exit terminal",termLoad:"Loading graphics module",termGranted:"Unlocked",
       navigation:'Main navigation', boardTime:'Time', desktopControls:'Keyboard and mouse', touchControls:'Touch controls',
-      title:'RangeWorks · Tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', quality:'Graphics',lowDetail:'Low poly',highDetail:'High · Realistic', crouch:'Crouch', sprint:'Sprint', slide:'Slide', runButton:'Tap run by the stick', howSlide:'Crouch while sprinting. Crouch again to cancel or jump to carry momentum.', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Extraction', elapsedLabel:'Time taken', patrolDesc:'No time limit. Defeat the marked target, collect the key and escape by helicopter or cargo ship.', huntBot:'Defeat target',searchArea:'Search gold zone',spotted:'Target spotted',neutralized:'Eliminated',dmgHead:'Head',dmgBody:'Torso',dmgLimb:'Limb',dmgBlast:'Blast', scanBots:'Turn to locate target', takeKey:'Take key', evacuate:'Helicopter', lifebuoy:'Lifebuoy', extracted:'Extracted', failed:'Extraction failed', keyLabel:'Key', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Click right mouse button to toggle', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
+      title:'RangeWorks · Tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', quality:'Graphics',lowDetail:'Low poly',highDetail:'High · Realistic', crouch:'Crouch', sprint:'Sprint', slide:'Slide', runButton:'Tap run by the stick', howSlide:'Crouch while sprinting. Crouch again to cancel or jump to carry momentum.', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Extraction', elapsedLabel:'Time taken', patrolDesc:'No time limit. Collect 3 keys from marked patrols and escape by helicopter or cargo ship.', huntBot:'Defeat target',searchArea:'Find key carriers',spotted:'Target spotted',neutralized:'Eliminated',dmgHead:'Head',dmgBody:'Torso',dmgLimb:'Limb',dmgBlast:'Blast', scanBots:'Turn to locate target', takeKey:'Take key', evacuate:'Helicopter', lifebuoy:'Lifebuoy', extracted:'Extracted', failed:'Extraction failed', keyLabel:'Key', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Click right mouse button to toggle', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
     },
     ru: {
       doorOpen:"Открыть двери",doorClose:"Закрыть двери",
       tabletTitle:"Учебный планшет",tabletHint:"Режимы на время и на реакцию доступны на планшете на столе справа от точки старта в зоне A.",
       termUse:"Использовать терминал",termOnline:"Система в сети",termModule:"Графический модуль найден",termTitle:"Терминал разработчика",termStandard:"Обычная графика",termExperimental:"Экспериментальная графика",termExit:"Выйти",termLoad:"Загрузка графического модуля",termGranted:"Разблокировано",
       navigation:'Главное меню', boardTime:'Время', desktopControls:'Клавиатура и мышь', touchControls:'Сенсорное управление',
-      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', quality:'Графика',lowDetail:'Низкополигональная',highDetail:'Высокая', crouch:'Присесть', sprint:'Бег', slide:'Подкат', runButton:'Кнопка у джойстика', howSlide:'Присесть на бегу. Ещё раз — отмена, прыжок — рывок по инерции.', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', elapsedLabel:'Время операции', patrolDesc:'Без ограничения времени. Устраните отмеченную цель, заберите ключ и эвакуируйтесь на вертолёте или грузовом судне.', huntBot:'Устранить цель',searchArea:'Поиск в зоне',spotted:'Цель видна',neutralized:'Устранено',dmgHead:'Голова',dmgBody:'Корпус',dmgLimb:'Конечности',dmgBlast:'Взрыв', scanBots:'Осмотритесь', takeKey:'Взять ключ', evacuate:'Вертолёт', lifebuoy:'Спаскруг', extracted:'Успех', failed:'Неудача', keyLabel:'Ключ', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Нажмите ПКМ для переключения', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
+      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', quality:'Графика',lowDetail:'Низкополигональная',highDetail:'Высокая', crouch:'Присесть', sprint:'Бег', slide:'Подкат', runButton:'Кнопка у джойстика', howSlide:'Присесть на бегу. Ещё раз — отмена, прыжок — рывок по инерции.', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', elapsedLabel:'Время операции', patrolDesc:'Без ограничения времени. Соберите 3 ключа у отмеченных целей и эвакуируйтесь на вертолёте или грузовом судне.', huntBot:'Устранить цель',searchArea:'Найдите цели',spotted:'Цель видна',neutralized:'Устранено',dmgHead:'Голова',dmgBody:'Корпус',dmgLimb:'Конечности',dmgBlast:'Взрыв', scanBots:'Осмотритесь', takeKey:'Взять ключ', evacuate:'Вертолёт', lifebuoy:'Спаскруг', extracted:'Успех', failed:'Неудача', keyLabel:'Ключ', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Нажмите ПКМ для переключения', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
     }
   };
   let current = 'en';
@@ -59579,8 +59619,8 @@ const audioModule = (() => {
       truckStep(t,prev){
         if(!ready())return;
         // Diesel pulses follow braking, idle and pull-away in the shot.
-        const speed=Math.max(0,1-t/1.29,Math.min(1,(t-2.73)*1.4));
-        const gain=Math.min(1,(4-t)*2);
+        const speed=Math.min(1,Math.max(0,(3.99-t)/1.2,(t-5.58)*1.4));
+        const gain=Math.min(1,.32+t*.48,(9.3-t)*.56);
         if(gain<=0)return;
         if(Math.floor(t*12)!==Math.floor(prev*12)){
           const rpm=51+speed*34;
@@ -59588,8 +59628,8 @@ const audioModule = (() => {
           tone(.012,.17,rpm*2,rpm*1.91,.085*gain,'triangle');
           rustle(0,.24,250+speed*430,.7,gain*(.04+.11*speed));
         }
-        if(prev<.88&&t>=.88){rustle(0,.64,2200,.65,.19);tone(0,.37,1040,660,.022)}
-        for(const at of [1.33,2.49])if(prev<at&&t>=at){
+        if(prev<3.55&&t>=3.55){rustle(0,.64,2200,.65,.19);tone(0,.37,1040,660,.022)}
+        for(const at of [4.03,5.19])if(prev<at&&t>=at){
           rustle(0,.09,2150,1,.23);tone(.04,.22,176,57,.28);
           rustle(.05,.25,420,1.2,.32);tone(.09,.14,412,340,.042);
         }
@@ -60183,7 +60223,7 @@ const roundModule = (() => {
       combo: 0,
       multiplier: 1,
       reactions: [],
-      hasKey:false,extracted:false,elapsed:0,
+      keys:0,hasKey:false,extracted:false,elapsed:0,
       timeLeft: mode === 'timed' ? 60 : Infinity,
       done: false,
 
@@ -60359,7 +60399,7 @@ const uiModule = (() => {
       [tr('averageReaction'), round.averageReaction === null ? '—' : round.averageReaction + ' ms', ''],
     ];
     if(round.mode==='patrol'){
-      entries[2]=round.crash?[pilotText()[8],round.disabledAA?pilotText()[9]:'—','']:round.sweep?[sweepWords()[4],round.kills+'/3','']:[tr('keyLabel'),round.hasKey?'1/1':'0/1',''];
+      entries[2]=round.crash?[pilotText()[8],round.disabledAA?pilotText()[9]:'—','']:round.sweep?[sweepWords()[4],round.kills+'/3','']:[tr('keyLabel'),round.keys+'/3',''];
       entries[3]=[tr('elapsedLabel'),Math.floor(round.elapsed)+' s',''];
     }
     return '<span class="result-grade" aria-label="'+tr('grade')+' ' + round.grade + '">' + round.grade + '</span>' +
@@ -60570,7 +60610,7 @@ function createMiniMap(solids,camera,patrol){
   for(let z=-60;z<36;z+=10){g.beginPath();g.moveTo(0,Z(z));g.lineTo(672,Z(z));g.stroke()}
   // Project actual collision footprints once. Overhead decks get a separate colour.
   for(const s of solids){
-    if(s.highY<.38||s.lowY>2.5&&s.surface!=='deck'||s.hull.length<3)continue;
+    if(s.ridge||s.highY<.38||s.lowY>2.5&&s.surface!=='deck'||s.hull.length<3)continue;
     g.fillStyle=s.surface==='deck'||s.surface==='step'?'#92b6cd':'#87928a';
     g.beginPath();for(const p of s.hull)g.lineTo(X(p.x),Z(p.z));g.closePath();g.fill();
   }
@@ -60604,6 +60644,12 @@ function createMiniMap(solids,camera,patrol){
     next=now+66;
     const lang=document.getElementById('language').value;
     ctx.drawImage(base,0,0);
+    if(mission){
+      ctx.fillStyle='#788276';
+      for(const s of solids)if(s.ridge){
+        ctx.beginPath();for(const p of s.hull)ctx.lineTo(X(p.x),Z(p.z));ctx.closePath();ctx.fill();
+      }
+    }
     const pos=camera.position;
     ctx.textAlign='center';ctx.textBaseline='middle';
     zones.forEach(([a,b,letter,tint],i)=>{
@@ -60822,7 +60868,7 @@ function createPatrol(T,scene,range,camera){
     });
   }
   const hud=document.getElementById('objective'),arrow=hud.querySelector('i'),elevation=hud.querySelector('small'),text=hud.querySelector('span');
-  const beacon=new T.Group(),pad=new T.Group(),drop=new T.Vector3();
+  const beacon=new T.Group(),pad=new T.Group();
   const gold=new T.MeshBasicMaterial({color:0xffcd37}),mint=new T.MeshBasicMaterial({color:0x45ffdb});
   function add(parent,geo,mat,y){
     const m=new T.Mesh(geo,mat);m.position.y=y;parent.add(m);return m;
@@ -60839,14 +60885,14 @@ function createPatrol(T,scene,range,camera){
   add(pad,new T.RingGeometry(helipad.r-.14,helipad.r+.14,64),mint,0).rotation.x=-Math.PI/2;
   const column=add(pad,new T.CylinderGeometry(helipad.r,helipad.r,6,48,1,true),new T.MeshBasicMaterial({color:0x41ffcf,transparent:true,opacity:.16,side:T.DoubleSide,depthWrite:false}),3);
   scene.add(pad,beacon);
-  let carrier=null,loose=false,active=false,delay=0;
+  let active=false,delay=0;
   const instances=[];
   const frustum=new T.Frustum(),vp=new T.Matrix4(),sphere=new T.Sphere(new T.Vector3(),1.75);
   // Open patrols follow the actual stair runs, traversed in both directions.
   // Waypoints are [x,z,foot elevation]. Regular loops remain at street level.
   const levels=[
-    [[73,-25,0],[75,-25,0],[82.56,-25,-3.36],[87,-25,-3.36],[94,-25,-3.36],[98,-25,-3.36],[105.56,-25,0],[107,-25,0]],
-    [[33.4,-25,0],[34.9,-25,0],[43,-25,3.6],[54.5,-25,3.6],[64,-25,3.6],[64,-35,3.6],[64,-44.65,3.6],[70.5,-44.65,3.6],[78.6,-44.65,0],[80,-44.65,0]]
+    [[73,-25,0],[75,-25,0],[82.56,-25,-3.36],[87,-25,-3.36],[87,-33.58,-3.36],[66,-33.58,-3.36],[66,-37.32,-3.36],[66,-33.58,-3.36],[87,-33.58,-3.36],[87,-25,-3.36],[94,-25,-3.36],[98,-25,-3.36],[105.56,-25,0],[107,-25,0]],
+    [[34.9,-25,0],[43,-25,3.6],[54.5,-25,3.6],[64,-25,3.6],[64,-35,3.6],[64,-44.65,3.6],[70.5,-44.65,3.6],[78.6,-44.65,0],[80,-44.65,0]]
   ];
   function levelChoices(){
     const options=[];
@@ -60886,7 +60932,7 @@ function createPatrol(T,scene,range,camera){
     }
     b.turned=true;
   }
-  function spawn(b,first=false){
+  function spawn(b){
     camera.updateWorldMatrix(true,false);
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     // Recycle only distant, unseen non-objective patrols when the player changes sectors.
@@ -60900,25 +60946,24 @@ function createPatrol(T,scene,range,camera){
       for(let i=0;i<4;i++){
         const [ax,az]=route[i],[bx,bz]=route[(i+1)%4];
         for(let k=0;k<4;k++){
-          const f=first?.22+.56*(k+Math.random())/4:(k+Math.random())/4,x=ax+(bx-ax)*f,z=az+(bz-az)*f;
+          const f=(k+Math.random())/4,x=ax+(bx-ax)*f,z=az+(bz-az)*f;
           const dx=x-camera.position.x,dz=z-camera.position.z,d=Math.hypot(dx,dz);
-          if(d<(first?36:12) || (b.live && d>44))continue;
+          if(d<12 || (b.live && d>44))continue;
           // Leave a margin even when zoomed, so lowering the scope won't reveal a pop-in.
           const facing=(-dx*Math.sin(camera.rotation.y)-dz*Math.cos(camera.rotation.y))/d;
-          const hidden=first&&d>50&&!clearSegment(range,camera.position,sphere.center.set(x,1.7,z));
-          if(!hidden&&facing>Math.cos(Math.atan(Math.tan(Math.PI*59/360)*camera.aspect)+.2))continue;
-          sphere.radius=first?4.2:1.75; sphere.center.set(x,1.2,z);
-          if(!hidden&&frustum.intersectsSphere(sphere))continue;
+          if(facing>Math.cos(Math.atan(Math.tan(Math.PI*59/360)*camera.aspect)+.2))continue;
+          sphere.radius=1.75; sphere.center.set(x,1.2,z);
+          if(frustum.intersectsSphere(sphere))continue;
           if(bots.some(o=>o.live&&Math.hypot(o.root.position.x-x,o.root.position.z-z)<6))continue;
           choices.push({route,x,z,next:(i+1)%4,d});
         }
       }
     }
-    const upper=first?[]:levelChoices();
+    const upper=levelChoices();
     if(!choices.length&&!upper.length)return false;
     sphere.radius=1.75;
-    const near=choices.filter(p=>p.d<=(first?38:64));
-    const pool=upper.length?upper:first?choices:near.length?near:choices;
+    const near=choices.filter(p=>p.d<=64);
+    const pool=upper.length?upper:near.length?near:choices;
     const pick=pool[Math.floor(Math.random()*pool.length)];
     b.role=null;initHealth(b);
     b.dir=Math.random()<.5?-1:1;
@@ -60930,166 +60975,126 @@ function createPatrol(T,scene,range,camera){
     b.root.position.set(pick.x,b.floor,pick.z);b.root.rotation.set(0,0,0);
     return true;
   }
-  // Use the same checked patrol loop and pace, staggered along the path.
-  function deployTeam(){
-    const leader=bots[0];
-    if(!spawn(leader,true))return;
-    carrier=leader;
-    leader.role='target';initHealth(leader);
-    const [ax,az]=leader.route[0],[bx,bz]=leader.route[2];
-    search.set((ax+bx)/2,0,(az+bz)/2);
-    const p=leader.root.position,[x,z]=leader.route[leader.next];
-    const dist=Math.hypot(x-p.x,z-p.z);
-    for(const i of [1,2]){
-      const guard=bots[i],k=(i===1?-2.4:2.4)/dist;
-      Object.assign(guard,{live:true,role:'guard',dir:leader.dir,next:leader.next,
-        speed:leader.speed,route:leader.route,via:null,wait:0,down:0,phase:i,scan:0});
-      guard.root.position.set(p.x+k*(x-p.x),0,p.z+k*(z-p.z));
-      initHealth(guard);guard.root.rotation.set(0,0,0);
-    }
-  }
-  // Sample the same walkable block perimeter for the escort and their leader.
-  let alarm=0,scanIn=0,turnLock=0,holding=false;
-  const threat=new T.Vector3(),probe=new T.Vector3();
+  const probe=new T.Vector3();
   function alertTeam(source,radius){
     for(const b of bots){
-      if(!b.live||b.down||b.role||b.root.position.distanceTo(source)>Math.min(radius,35))continue;
+      if(!b.live||b.down||b.open||b.root.position.distanceTo(source)>Math.min(radius,35))continue;
       if(!b.danger)b.turned=false;
       b.source??=new T.Vector3();
       b.source.copy(source);b.danger=3.8;b.coverCheck=0;b.wait=0;
     }
-    if(!active||!carrier||loose||carrier.root.position.distanceTo(source)>radius)return;
-    threat.copy(source);alarm=5;holding=false;
   }
-  function sense(dt){
-    alarm=Math.max(0,alarm-dt);turnLock-=dt;scanIn-=dt;
-    if(scanIn>0||!carrier||loose)return;
-    scanIn=.22;
-    const p=carrier.root.position;
-    for(const b of bots.slice(0,3)){
-      if(!b.live||b.down)continue;
-      probe.copy(b.root.position);probe.y=1.55;
-      const d=probe.distanceTo(camera.position);
-      if(d>24)continue;
-      const facing=(camera.position.x-probe.x)*Math.sin(b.root.rotation.y)+(camera.position.z-probe.z)*Math.cos(b.root.rotation.y);
-      if((d<6||facing>.28*d)&&clearSegment(range,probe,camera.position)){
-        alertTeam(camera.position,30);break;
+  // A target keeps its slot until the round ends, even after the body disappears.
+  const slots=Array.from({length:5},(_,i)=>{
+    const marker=i?beacon.clone():beacon;
+    if(i)scene.add(marker);
+    return {marker,position:new T.Vector3()};
+  });
+  let objectives=[];
+  function deployTargets(){
+    const count=3+Math.floor(Math.random()*3);
+    const used=new Set(),origin=camera.position;
+    const candidates=[];
+    camera.updateWorldMatrix(true,false);
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    for(const route of [...routes,...levels]){
+      const open=levels.includes(route);
+      for(let j=0;j<route.length-(open?1:0);j++){
+        const [ax,az,y=0]=route[j],[bx,bz,h=0]=route[(j+1)%route.length];
+        if(h!==y||open&&y===0)continue;
+        const t=.24+Math.random()*.52,x=ax+(bx-ax)*t,z=az+(bz-az)*t;
+        if(Math.hypot(x-origin.x,z-origin.z)<26)continue;
+        sphere.center.set(x,y+1,z);sphere.radius=1.7;
+        if(frustum.intersectsSphere(sphere)&&clearSegment(range,origin,sphere.center))continue;
+        candidates.push({route,open,j,x,z,y});
       }
     }
-    if(!alarm){holding=false;return}
-    probe.copy(p);probe.y=1.32;
-    holding=probe.distanceTo(threat)>10&&!clearSegment(range,probe,threat);
-    if(holding||turnLock>0)return;
-    const [x,z]=carrier.route[carrier.next];
-    const dx=x-p.x,dz=z-p.z;
-    if((threat.x-p.x)*dx+(threat.z-p.z)*dz>1.5*Math.hypot(dx,dz)){
-      for(const b of bots.slice(0,3)){
-        b.next=(b.next-b.dir+4)%4;b.dir*=-1;
+    const types=[p=>p.open,p=>!p.open&&p.x>=152,p=>!p.open&&p.x<152];
+    for(let i=0;i<count;i++){
+      let best,score=-Infinity;
+      for(const p of candidates){
+        if(used.has(p.route))continue;
+        const gap=Math.min(60,...objectives.map(o=>Math.hypot(p.x-o.position.x,p.z-o.position.z)));
+        const rank=(types[i]?.(p)?200:0)+Math.min(42,gap)+Math.random()*18;
+        if(rank>score){best=p;score=rank}
       }
-      turnLock=1.6;
+      const {route,open,j,x,z,y}=best,b=bots[i],slot=slots[i];
+      used.add(route);
+      const dir=Math.random()<.5?-1:1;
+      Object.assign(b,{live:true,role:'target',route,open,dir,next:dir>0?(j+1)%route.length:j,
+        floor:y,phase:i,via:null,wait:0,down:0,speed:1.65+Math.random()*1.38,scan:0});
+      b.root.position.set(x,y,z);b.root.rotation.set(0,0,0);initHealth(b);
+      slot.position.set(x,y,z);slot.b=b;slot.dropped=false;slot.taken=false;
+      objectives.push(slot);
     }
   }
-  function teamPace(b,dt){
-    if(!carrier||loose){
-      // Surviving guards hold the drop and watch the player.
-      const p=b.root.position,a=Math.atan2(camera.position.x-p.x,camera.position.z-p.z)-b.root.rotation.y;
-      b.root.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*6);
-      return 0;
-    }
-    const pace=holding?0:alarm>0?5.1:carrier.speed;
-    if(b===carrier)return pace;
-    // Signed separation along the 14 x 16 m loop, including turns.
-    function along(o){
-      const [x,z]=o.route[o.next],p=o.root.position;
-      return o.dir*[0,14,30,44][o.next]-Math.hypot(x-p.x,z-p.z);
-    }
-    const gap=(along(b)-along(carrier)+90)%60-30;
-    const offset=gap<0?(alarm?-3.4:-2.4):(alarm?1.65:2.4);
-    return Math.max(0,Math.min(6.4,pace+2*(offset-gap)));
-  }
-  // Static search disc encloses the whole patrol loop, never the current bearing.
-  const search=new T.Vector3(),sight=new T.Vector3(),axisToTarget=new T.Vector3();
-  const searchRadius=14;
-  function canIdentify(){
-    sight.copy(carrier.root.position);sight.y+=1.34;
-    axisToTarget.copy(sight).sub(camera.position);
-    if(axisToTarget.lengthSq()>24*24)return false;
-    const clip=axisToTarget.copy(sight).project(camera);
+  const sight=new T.Vector3(),clip=new T.Vector3();
+  function canIdentify(p){
+    sight.copy(p);sight.y+=1.34;
+    if(sight.distanceToSquared(camera.position)>576)return false;
+    clip.copy(sight).project(camera);
     return clip.z>=-1&&clip.z<=1&&Math.abs(clip.x)<.97&&Math.abs(clip.y)<.94&&clearSegment(range,camera.position,sight);
   }
   function startMission(mode){
-    alarm=scanIn=turnLock=0;holding=false;
-    active=mode==='patrol';loose=false;carrier=null;
-    hud.hidden=!active;pad.visible=beacon.visible=false;
+    active=mode==='patrol';objectives=[];
+    hud.hidden=!active;pad.visible=false;
+    for(const s of slots)s.marker.visible=false;
     delay=active?2:1;
-    if(active)deployTeam();
+    if(active)deployTargets();
   }
   function mission(round,camera,controls){
     if(!active||round.done)return 0;
-    if(sweep){
-      if(!carrier){deployTeam();return 0}
-      const alive=bots.slice(0,3).filter(b=>b.live&&b.hp>0);
-      round.kills=3-alive.length;
-      if(!alive.length){
-        hud.hidden=true;round.cleared=true;round.score+=1000;round.finish();return 1000;
-      }
-      const origin=camera.position;
-      const nearest=alive.reduce((a,b)=>a.root.position.distanceToSquared(origin)<b.root.position.distanceToSquared(origin)?a:b);
-      const pos=nearest.root.position;
-      const sector=Math.PI/4;
-      const bearing=Math.round(Math.atan2(pos.x-origin.x,origin.z-pos.z)/sector)*sector;
-      arrow.hidden=false;arrow.style.transform='rotate('+(bearing+camera.rotation.y)+'rad)';
-      hud.style.color='#ffda64';elevation.textContent='';
-      text.textContent=sweepWords()[2]+' · '+alive.length;
-      return 0;
-    }
-    if(!carrier&&!round.hasKey){
-      deployTeam();
-      if(!carrier){
-        beacon.visible=false;
-        elevation.textContent='';arrow.style.transform='rotate(180deg)';
-        text.textContent=localeModule.t('scanBots');
-        return 0;
-      }
-    }
-    const distance=p=>Math.hypot(p.x-camera.position.x,p.z-camera.position.z);
-    const sea=round.hasKey && (controls.swimming || distance(rescueBuoy)<distance(helipad));
-    const searching=!!carrier&&!loose;
-    const goal=loose?drop:searching?search:sea?rescueBuoy:pad.position;
     camera.updateWorldMatrix(true,false);
-    const identified=searching&&canIdentify();
-    const x=goal.x-camera.position.x,z=goal.z-camera.position.z;
-    const d=Math.hypot(x,z);
+    const distance=p=>Math.hypot(p.x-camera.position.x,p.z-camera.position.z);
     const t=round.elapsed;
-    const angle=Math.atan2(x,-z)+camera.rotation.y;
-    arrow.style.transform='rotate('+angle+'rad)';
-    hud.style.color=carrier&&!loose?'#ffda64':'#62ffe1';
-    const delta=(carrier?0:sea?rescueBuoy.y:helipad.y)-controls.feet;
-    elevation.textContent=Math.abs(delta)<.65?'':(delta>0?'▲':'▼')+Math.abs(delta).toFixed(1)+'m';
-    arrow.hidden=searching&&(d<=searchRadius||identified);
-    if(searching){
-      elevation.textContent='';
-      text.textContent=localeModule.t(identified?'spotted':'searchArea')+
-        (arrow.hidden?'':'  '+Math.ceil(d-searchRadius)+' m');
-    }else text.textContent=localeModule.t(loose?'takeKey':sea?'lifebuoy':'evacuate')+'  '+Math.ceil(d)+' m';
-    pad.visible=!carrier;
-    column.material.opacity=.16+.06*Math.sin(5*t);
-    beacon.visible=loose||identified;
-    const mark=identified?carrier.root.position:goal;
-    beacon.position.set(mark.x,loose?.68:2.47+.09*Math.sin(5*t),mark.z);
-    tip.visible=!loose;core.visible=band.visible=loose;
-    core.rotation.set(0,2*t,-.48);
-    if(loose&&d<=1.85&&Math.abs(controls.feet)<1.1&&clearSegment(range,camera.position,beacon.position)){
-      loose=false;round.hasKey=true;carrier=null;beacon.visible=false;
-      round.score+=500;return 500;
+    let nearest=null,rank=Infinity,bonus=0;
+    for(const o of objectives){
+      const {b,marker,position:p,dropped}=o;
+      if(round.hasKey||o.taken){marker.visible=false;continue}
+      if(!dropped)p.set(b.root.position.x,b.floor,b.root.position.z);
+      const d=distance(p),dy=Math.abs(controls.feet-p.y);
+      marker.visible=dropped||canIdentify(p);
+      marker.position.set(p.x,p.y+(dropped?.68:2.47+.09*Math.sin(5*t)),p.z);
+      const [arrowHead,key,ring]=marker.children;
+      arrowHead.visible=!dropped;key.visible=ring.visible=dropped;
+      key.rotation.set(0,2*t,-.48);
+      if(dropped&&d<=1.85&&dy<1.1&&clearSegment(range,camera.position,marker.position)){
+        o.taken=true;marker.visible=false;
+        round.keys++;bonus+=500;round.score+=500;
+        if(round.keys===3)round.hasKey=true;
+        continue;
+      }
+      const cost=d+dy*3-(dropped?18:0);
+      if(cost<rank){nearest=o;rank=cost}
     }
+    arrow.hidden=false;
+    if(!round.hasKey){
+      const {position:p,dropped,marker}=nearest;
+      const sector=Math.PI/4;
+      const angle=Math.atan2(p.x-camera.position.x,camera.position.z-p.z);
+      const heading=dropped?angle:Math.round(angle/sector)*sector;
+      arrow.style.transform='rotate('+(heading+camera.rotation.y)+'rad)';
+      const delta=p.y-controls.feet;
+      elevation.textContent=Math.abs(delta)<1?'':delta>0?'▲':'▼';
+      hud.style.color=dropped?'#62ffe1':'#ffda64';
+      text.textContent=round.keys+'/3 · '+localeModule.t(dropped?'takeKey':marker.visible?'spotted':'searchArea');
+      return bonus;
+    }
+    for(const o of objectives)o.marker.visible=false;
+    pad.visible=true;column.material.opacity=.16+.06*Math.sin(5*t);
+    const sea=controls.swimming||distance(rescueBuoy)<distance(helipad);
+    const goal=sea?rescueBuoy:helipad;
+    const delta=goal.y-controls.feet;
+    arrow.style.transform='rotate('+(Math.atan2(goal.x-camera.position.x,camera.position.z-goal.z)+camera.rotation.y)+'rad)';
+    elevation.textContent=Math.abs(delta)<.65?'':(delta>0?'▲':'▼')+Math.abs(delta).toFixed(1)+'m';
+    hud.style.color='#62ffe1';
+    text.textContent='3/3 · '+localeModule.t(sea?'lifebuoy':'evacuate')+' '+Math.ceil(distance(goal))+' m';
     if(round.hasKey && ((controls.swimming && distance(rescueBuoy)<=2) ||
         (distance(helipad)<=helipad.r&&controls.grounded&&Math.abs(controls.feet-helipad.y)<.03))){
       round.bySea=controls.swimming;round.extracted=true;pad.visible=false;hud.hidden=true;
-      const bonus=1000;
-      round.score+=bonus;round.finish();return bonus;
+      round.score+=1000;round.finish();return bonus+1000;
     }
-    return 0;
+    return bonus;
   }
   // A shared reverse breadth-first field routes the search party along ground lanes.
   // Static edges are cached. Recheck the actual step for moving doors.
@@ -61200,11 +61205,10 @@ function createPatrol(T,scene,range,camera){
     if(!mesh.visible)return;
     dt=Math.min(.1,dt);
     for(const b of bots)if(b.hurt>0)b.hurt=Math.max(0,b.hurt-dt);
-    if(active)sense(dt);
     delay-=dt;
     if(hunting&&(replan-=dt)<=0){track();reinforce();replan=.55}
     if(!hunting&&!sweep&&delay<=0){
-      const pool=active?bots.slice(3):bots;
+      const pool=active?bots.slice(objectives.length):bots;
       const idle=pool.find(b=>!b.live) || pool.find(b=>!b.down&&
         camera.position.x>33 && b.root.position.distanceToSquared(camera.position)>70*70);
       delay=idle&&spawn(idle)?2+Math.random()*2:.45;
@@ -61224,9 +61228,9 @@ function createPatrol(T,scene,range,camera){
       let v;
       if(hunting)v=pursue(b,p,dt);
       else {
-        if(!b.role)seekCover(b,dt);
+        seekCover(b,dt);
         const [x,z]=b.via||b.route[b.next],dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
-        const pace=b.role?teamPace(b,dt):b.sheltered?0:b.danger?4.6:b.speed;
+        const pace=b.sheltered?0:b.danger?4.6:b.speed;
         v=b.wait>0?0:Math.min(d,dt*pace);
         b.wait-=dt;
         if(d>.001&&(!b.role||pace>0)){
@@ -61307,12 +61311,14 @@ function createPatrol(T,scene,range,camera){
   }
   function damage(b,amount,zone){
     if(!b.live||b.down||b.hp<=0)return null;
-    if(b.role)alertTeam(camera.position,Infinity);
+    if(b.role)alertTeam(camera.position,24);
     const applied=Math.min(b.hp,amount);
     b.hp-=applied;b.hurt=.15;
     if(!b.hp){
-      if(sweep&&b===carrier)loose=true;
-      if(!sweep&&b===carrier&&!loose){drop.copy(b.root.position);loose=true;}
+      if(b.role==='target'){
+        const slot=objectives.find(o=>o.b===b);
+        slot.position.copy(b.root.position);slot.position.y=b.floor;slot.dropped=true;
+      }
       b.down=4;
     }
     return {bullseye:zone===0,reactionMs:null,zone,damage:applied,hp:b.hp,defeated:!b.hp};
@@ -61345,8 +61351,7 @@ function createPatrol(T,scene,range,camera){
   return {reset,update,shoot,blast,mission,alertTeam,get markers(){
     if(!active||sweep)return [];
     if(pad.visible)return [helipad,rescueBuoy].map(({x,z})=>({x,z,tint:'#62ffe1'}));
-    if(loose)return [{x:drop.x,z:drop.z,tint:'#62ffe1'}];
-    return carrier?[{x:search.x,z:search.z,radius:searchRadius}]:[];
+    return [];
   }};
 }
 
@@ -62464,9 +62469,9 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   }
   const insertion={air:[268,-19,.69],truck:[109,-26,Math.PI]};
   const deploymentText={
-    'zh-CN':['行动部署','击败目标，拾取密钥，乘直升机或货轮撤离。不限时。','随机渗透','直升机索降','海上潜入','运输车抵达','自选出生','西侧山谷','北部公路','南部维修站','港口仓库','海岸码头','从图中三个入口随机选择一处。','沿绳索降至港区西侧。','游向黄色梯子，从码头上岸。','在工业园检修区下车。','返回','开始行动','货场','海港'],
-    en:['Deployment','Defeat the target, take the key and escape by helicopter or ship. No time limit.','Random entry','Helicopter rappel','Sea approach','Transport truck','Choose entry','West valley','North road','Service yard','Warehouse','Pier','Start at one of the three marked points.','Descend by rope on the west side of the port.','Swim to the yellow ladder and climb onto the pier.','Disembark at the depot service yard.','Back','Deploy','DEPOT','PORT'],
-    ru:['Высадка','Устраните цель, заберите ключ и уходите на вертолёте или судне. Время не ограничено.','Случайный вход','С вертолёта','С моря','На грузовике','Выбрать точку','Долина','Северная дорога','Мастерская','Склад','Пирс','Высадка в одной из трёх отмеченных точек.','Спуск по тросу на западе порта.','Плывите к жёлтой лестнице на пирсе.','Высадка у мастерской в промзоне.','Назад','Начать','ДЕПО','ПОРТ']
+    'zh-CN':['行动部署','击败分散巡逻的目标，收集 3 把密钥，乘直升机或货轮撤离。不限时。','随机渗透','直升机索降','海上潜入','运输车抵达','自选出生','西侧山谷','北部公路','南部维修站','港口仓库','海岸码头','从图中三个入口随机选择一处。','沿绳索降至港区西侧。','游向黄色梯子，从码头上岸。','在工业园检修区下车。','返回','开始行动','货场','海港'],
+    en:['Deployment','Collect 3 keys from marked patrols and escape by helicopter or ship. No time limit.','Random entry','Helicopter rappel','Sea approach','Transport truck','Choose entry','West valley','North road','Service yard','Warehouse','Pier','Start at one of the three marked points.','Descend by rope on the west side of the port.','Swim to the yellow ladder and climb onto the pier.','Disembark at the depot service yard.','Back','Deploy','DEPOT','PORT'],
+    ru:['Высадка','Соберите 3 ключа у отмеченных целей и уходите на вертолёте или судне. Время не ограничено.','Случайный вход','С вертолёта','С моря','На грузовике','Выбрать точку','Долина','Северная дорога','Мастерская','Склад','Пирс','Высадка в одной из трёх отмеченных точек.','Спуск по тросу на западе порта.','Плывите к жёлтой лестнице на пирсе.','Высадка у мастерской в промзоне.','Назад','Начать','ДЕПО','ПОРТ']
   };
   const methods=['random','air','truck','pick'];
   const methodPaths=[

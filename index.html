@@ -57965,6 +57965,13 @@ const sceneModule = (() => {
 })();
 
 // locale.js
+function sweepWords(){
+  return ({
+    'zh-CN':['歼灭','消灭全部敌人，无需撤离。箭头仅提示大致方向。不限时。','剩余敌人','歼灭完成','已击败'],
+    ru:['Зачистка','Устраните всех врагов. Стрелка указывает примерное направление. Без эвакуации и таймера.','Осталось','Зачистка завершена','Устранено'],
+    en:['Elimination','Eliminate all enemies. The arrow shows a rough bearing. No extraction or time limit.','Remaining','Area cleared','Eliminated']
+  })[document.getElementById('language').value]
+}
 const localeModule = (() => {
   const fallback = 'zh-CN';
   const dictionaries = {
@@ -58708,7 +58715,7 @@ const weaponsModule = (() => {
         .204*hip-.18*reloadDip+.19*switching,
         -.048*hip+.018*Math.sin(walk)*motion*hip-.66*reloadDip+.12*boltMotion+.35*switching+.026*kick-.045*seat);
       holder.position.y-=hip*(.019*runPose+.026*slidePose);
-      holder.rotation.z+=hip*(.08*runPose-.23*slidePose);
+      holder.rotation.z+=hip*.08*runPose;
       animateShot(dt,hip,reach,pull,seat,magazine,support);
       kick*=Math.exp(-dt*15);switching*=Math.exp(-dt*13);
       flash=Math.max(0,flash-dt);flare.visible=flash>0&&!graphicsHigh;
@@ -59310,6 +59317,24 @@ const audioModule = (() => {
     }
     return {
       unlock,setVolume,rotor,harbourAudio,
+      truckStep(t,prev){
+        if(!ready())return;
+        // Diesel pulses follow braking, idle and pull-away in the shot.
+        const speed=Math.max(0,1-t/1.29,Math.min(1,(t-2.73)*1.4));
+        const gain=Math.min(1,(4-t)*2);
+        if(gain<=0)return;
+        if(Math.floor(t*12)!==Math.floor(prev*12)){
+          const rpm=51+speed*34;
+          tone(0,.26,rpm,rpm*.88,.22*gain,'triangle');
+          tone(.012,.17,rpm*2,rpm*1.91,.085*gain,'triangle');
+          rustle(0,.24,250+speed*430,.7,gain*(.04+.11*speed));
+        }
+        if(prev<.88&&t>=.88){rustle(0,.64,2200,.65,.19);tone(0,.37,1040,660,.022)}
+        for(const at of [1.33,2.49])if(prev<at&&t>=at){
+          rustle(0,.09,2150,1,.23);tone(.04,.22,176,57,.28);
+          rustle(.05,.25,420,1.2,.32);tone(.09,.14,412,340,.042);
+        }
+      },
       slide(material,first){
         if(!ready())return;
         if(first)tone(0,.18,105,40,.13,'triangle');
@@ -59517,7 +59542,7 @@ const controlsModule = (() => {
     const runButton=document.getElementById('touch-run');
     const shiftKeys=new Set();
     const WALK=6.75, RUN=10.8, CROUCH=3.375, SLIDE_DURATION=.76;
-    let autoStand=false,runToggle=false,slideLeft=0,slideX=0,slideZ=0;
+    let autoStand=false,runToggle=false,slideLeft=0,slideSpeed=0,slideX=0,slideZ=0;
     let carry=0,slidePulse=0;
     function slideContact(first){
       const {x,y,z}=camera.position;
@@ -59548,7 +59573,7 @@ const controlsModule = (() => {
       if(running() && body.grounded && pace>WALK){
         // Lock the world-space travel direction; the camera remains free to aim.
         slideX=motionVelocity.x/pace;slideZ=motionVelocity.z/pace;
-        slideLeft=SLIDE_DURATION;stride=0;
+        slideSpeed=RUN*1.6;slideLeft=SLIDE_DURATION;stride=0;
         crouchButton.classList.add('sliding');
         slideContact(true);
       }
@@ -59800,11 +59825,9 @@ const controlsModule = (() => {
       const startX=camera.position.x,startZ=camera.position.z;
       side = walking ? side/length : 0;
       forward = walking ? forward/length : 0;
-      const count=Math.max(1,Math.ceil(dt*90));
+      const count=Math.max(1,Math.ceil(dt*(slideLeft?180:90)));
       const sliding=slideLeft>0, startFeet=camera.position.y-body.eye;
-      // Linear deceleration, evaluated at the frame midpoint for stable travel.
-      const fraction=clamp((slideLeft-dt*.5)/SLIDE_DURATION,0,1.3);
-      const speed=body.swimming?3.8:carry?carry:sliding?CROUCH+(RUN-CROUCH)*fraction:body.crouched?CROUCH:running()?RUN:WALK;
+      const speed=body.swimming?3.8:carry?carry:sliding?slideSpeed:body.crouched?CROUCH:running()?RUN:WALK;
       const step = speed * dt/count;
       const sine = Math.sin(camera.rotation.y);
       const cosine = Math.cos(camera.rotation.y);
@@ -59842,10 +59865,11 @@ const controlsModule = (() => {
       if(sliding){
         // Only the feet contribute to grade, never the crouch camera animation.
         const rise=camera.position.y-body.eye-startFeet;
-        const cost=dt+clamp(rise*(rise<0?.32:.12),-dt*1.34,dt*.8);
+        if(rise<0)slideSpeed=Math.min(RUN*2,slideSpeed-rise*2);
+        const cost=dt;
         if(slideLeft<=cost || !body.grounded || distance<speed*dt*.22)endSlide();
         else {
-          slideLeft=Math.min(1.3*SLIDE_DURATION,slideLeft-cost);
+          slideLeft-=cost;
           if((slidePulse-=dt)<=0)slideContact(false);
         }
       }else if(carry){
@@ -59915,7 +59939,7 @@ const roundModule = (() => {
       },
 
       get grade() {
-        if(this.mode==='patrol')return !this.extracted?'C':this.accuracy>=75?'S':this.accuracy>=45?'A':'B';
+        if(this.mode==='patrol')return !(this.extracted||this.cleared)?'C':this.accuracy>=75?'S':this.accuracy>=45?'A':'B';
         if (!this.hits) return 'C';
         const accurate = this.accuracy;
         if (accurate >= 90 && this.bullseyes >= this.hits / 2) return 'S';
@@ -60076,11 +60100,11 @@ const uiModule = (() => {
       [tr('averageReaction'), round.averageReaction === null ? '—' : round.averageReaction + ' ms', ''],
     ];
     if(round.mode==='patrol'){
-      entries[2]=[tr('keyLabel'),round.hasKey?'1/1':'0/1',''];
+      entries[2]=round.sweep?[sweepWords()[4],round.kills+'/3','']:[tr('keyLabel'),round.hasKey?'1/1':'0/1',''];
       entries[3]=[tr('elapsedLabel'),Math.floor(round.elapsed)+' s',''];
     }
     return '<span class="result-grade" aria-label="'+tr('grade')+' ' + round.grade + '">' + round.grade + '</span>' +
-      heading(round.mode==='patrol'?tr(round.extracted?'extracted':'failed'):modes[round.mode].name, tr('results')) +
+      heading(round.cleared?sweepWords()[3]:round.mode==='patrol'?tr(round.extracted?'extracted':'failed'):modes[round.mode].name, tr('results')) +
       '<dl class="result-grid">' + entries.map(([label, value, attr]) => '<div><dt>' + label + '</dt><dd' + attr + '>' + value + '</dd></div>').join('') +
       '</dl>' + actions(primary('restart', tr('restart')), secondary('modes', tr('changeMode')));
   }
@@ -60100,7 +60124,7 @@ const uiModule = (() => {
         '<button data-gfx="high" aria-pressed="'+ctx.settings.high+'">[02]　'+tr('termExperimental')+'</button>'+
         '<button data-action="resume">[03]　'+tr('termExit')+'</button></div>',
       help: () => helpPanel(ctx.touch),
-      pause: () => heading(modes[ctx.round.mode].name, tr('paused')) +
+      pause: () => heading(ctx.round.sweep?sweepWords()[0]:modes[ctx.round.mode].name, tr('paused')) +
         actions(primary('resume', tr('resume')), secondary('settings', tr('settings')), secondary('modes', tr('changeMode')), secondary('finish', tr('finish'))),
       results: () => resultPanel(ctx.round),
     };
@@ -60163,7 +60187,7 @@ const uiModule = (() => {
     const state = document.body.dataset.state;
     const session = { playing: tr('active'), paused: tr('pausedStatus'), results: tr('complete') };
     label('session-label', session[state] || tr('standby'));
-    label('mode-title', mode.name);
+    label('mode-title', round.sweep?sweepWords()[0]:mode.name);
     label('mode-en', tr('modes'));
     label('score', String(round.score).padStart(4, '0'));
     label('accuracy', round.accuracy + '%');
@@ -60743,6 +60767,23 @@ function createPatrol(T,scene,range,camera){
   }
   function mission(round,camera,controls){
     if(!active||round.done)return 0;
+    if(sweep){
+      if(!carrier){deployTeam();return 0}
+      const alive=bots.slice(0,3).filter(b=>b.live&&b.hp>0);
+      round.kills=3-alive.length;
+      if(!alive.length){
+        hud.hidden=true;round.cleared=true;round.score+=1000;round.finish();return 1000;
+      }
+      const origin=camera.position;
+      const nearest=alive.reduce((a,b)=>a.root.position.distanceToSquared(origin)<b.root.position.distanceToSquared(origin)?a:b);
+      const pos=nearest.root.position;
+      const sector=Math.PI/4;
+      const bearing=Math.round(Math.atan2(pos.x-origin.x,origin.z-pos.z)/sector)*sector;
+      arrow.hidden=false;arrow.style.transform='rotate('+(bearing+camera.rotation.y)+'rad)';
+      hud.style.color='#ffda64';elevation.textContent='';
+      text.textContent=sweepWords()[2]+' · '+alive.length;
+      return 0;
+    }
     if(!carrier&&!round.hasKey){
       deployTeam();
       if(!carrier){
@@ -60791,7 +60832,9 @@ function createPatrol(T,scene,range,camera){
     }
     return 0;
   }
-  function reset(mode){
+  let sweep=false;
+  function reset(mode,eliminate=false){
+    sweep=eliminate;
     mesh.visible=mode==='free'||mode==='patrol';
     for(const b of bots){b.live=false;b.role=null;b.floor=0;b.open=false;b.danger=0;b.sheltered=false}
     mesh.count=0;
@@ -60804,7 +60847,7 @@ function createPatrol(T,scene,range,camera){
     for(const b of bots)if(b.hurt>0)b.hurt=Math.max(0,b.hurt-dt);
     if(active)sense(dt);
     delay-=dt;
-    if(delay<=0){
+    if(!sweep&&delay<=0){
       const pool=active?bots.slice(3):bots;
       const idle=pool.find(b=>!b.live) || pool.find(b=>!b.down&&
         camera.position.x>33 && b.root.position.distanceToSquared(camera.position)>70*70);
@@ -60908,7 +60951,8 @@ function createPatrol(T,scene,range,camera){
     const applied=Math.min(b.hp,amount);
     b.hp-=applied;b.hurt=.15;
     if(!b.hp){
-      if(b===carrier&&!loose){drop.copy(b.root.position);loose=true;}
+      if(sweep&&b===carrier)loose=true;
+      if(!sweep&&b===carrier&&!loose){drop.copy(b.root.position);loose=true;}
       b.down=4;
     }
     return {bullseye:zone===0,reactionMs:null,zone,damage:applied,hp:b.hp,defeated:!b.hp};
@@ -60939,7 +60983,7 @@ function createPatrol(T,scene,range,camera){
     return hits;
   }
   return {reset,update,shoot,blast,mission,alertTeam,get markers(){
-    if(!active)return [];
+    if(!active||sweep)return [];
     if(pad.visible)return [helipad,rescueBuoy].map(({x,z})=>({x,z,tint:'#62ffe1'}));
     if(loose)return [{x:drop.x,z:drop.z,tint:'#62ffe1'}];
     return carrier?[{x:search.x,z:search.z,radius:searchRadius}]:[];
@@ -61844,7 +61888,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   let equipment = 1, magazines = weaponData.map(w => w.capacity);
   let firing = false, ads = false, cooldown = 0, reloadRemaining = 0, boltDelay = 0;
   let landingAge=1,landingPower=0;
-  let recoil = 0, roll = 0, priorKick = 0, slideRoll=0;
+  let recoil = 0, roll = 0, priorKick = 0;
   let ballistics,dust,swimClock=0;
   let patrol, grenade, controls, weapons, targets, range, renderer, camera, scene, raycaster, center;
   let ready = false, startupFailed = false;
@@ -62055,7 +62099,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     'M2 16V5h12v11H8m6-7h4l4 5v2h-2M2 16h2m10 0h2M8 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0m12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
     'M12 22S4 13 4 9a8 8 0 0 1 16 0c0 4-8 13-8 13M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0'
   ];
-  let choices=[],method='random',chosen,arrivalKind='',landingPoint,orthoMap;
+  let truckTime=0,choices=[],method='random',chosen,arrivalKind='',landingPoint,orthoMap;
   function chooseEntries(){
     const ids=entries.map((_,i)=>i);
     choices=[];
@@ -62107,6 +62151,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     map.querySelectorAll('.pin').forEach(b=>b.remove());
     names.replaceChildren();
     const special=insertion[method];
+    modal.querySelector('.brief').textContent=['air','sea'].includes(method)?sweepWords()[0]+' · '+sweepWords()[1]:t[1];
     function pin([x,z],label,index,active,select){
       const b=document.createElement('button');
       b.className='pin';b.textContent=index;b.setAttribute('aria-label',label);
@@ -62176,7 +62221,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     round = createRound(mode);
     firing = false; ads = false; cooldown = 0; reloadRemaining = 0; boltDelay = 0;
     landingAge=1;landingPower=0;
-    recoil = 0; roll = 0; priorKick = 0; slideRoll=0;
+    recoil = 0; roll = 0; priorKick = 0;
     magazines = weaponData.map(w => w.capacity);
     grenade?.reset();ballistics?.reset();dust?.reset();
     controls?.reset();
@@ -62186,8 +62231,10 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     weapons?.show(true);
     range?.isolate(mode==='patrol');
     range?.resetDoors();
-    range?.rescue.enable(mode==='patrol');
-    patrol?.reset(mode);
+    round.sweep=mode==='patrol'&&!!point&&['air','sea'].includes(method);
+    round.kills=0;
+    range?.rescue.enable(mode==='patrol'&&!round.sweep);
+    patrol?.reset(mode,round.sweep);
     targets?.reset(mode);
     weapons?.equip(equipment);
     byId('reload-msg').hidden = true;
@@ -62197,7 +62244,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     if(mode==='patrol'&&!point){chooseEntries();openPanel('deploy');return}
     hideDialog(); prepareRound(mode,point);
     if(point&&(method==='air'||method==='truck')){
-      arrivalKind=method;landingPoint=point;
+      arrivalKind=method;landingPoint=point;truckTime=0;
       weapons.show(false);audio.unlock();range.arrival.start(method);
       setState('inserting');controls.requestCapture(true);
     }else begin(true);
@@ -62320,7 +62367,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       onLand:(material,power)=>{
         audio.land(material,power);
         landingAge=0;
-        landingPower=power*(material==='sea'?.078:material==='soft'?.109:.154);
+        landingPower=power*(material==='sea'?.094:material==='soft'?.145:.212);
         if(material==='sea'||material==='water'){
           const {x,z}=camera.position,sea=material==='sea';
           splash(x,sea?-1.18:0,z,(sea?2.25:1.38)*power);
@@ -62399,18 +62446,22 @@ function createGrenade(T, scene, onBurst, sphereContact) {
           const bonus=patrol.mission(round,camera,controls);
           if(bonus){
             audio.beep();showHit({bullseye:false},bonus);refresh();
-            if(round.extracted){
+            if(round.cleared)finishRound();
+            else if(round.extracted){
               movieTime=0;ads=firing=false;weapons.show(false);
               setState('departing');
             }
           }
           recoil *= Math.exp(-dt*13); roll *= Math.exp(-dt*18);
           camera.rotation.x += recoil; priorKick=recoil;
-          slideRoll+=((controls.sliding?(ads?-.018:-.064):0)-slideRoll)*(1-Math.exp(-dt*14));
-          camera.rotation.z=roll+slideRoll;
+          camera.rotation.z=roll;
           if (previous !== Math.ceil(round.timeLeft)) { if (round.timeLeft <= 5) audio.beep(); refresh(); }
         }
       } else if (state==='ready') targets.update(dt);
+      if(state==='inserting'&&arrivalKind==='truck'){
+        if(!document.hidden)audio.truckStep(truckTime+dt,truckTime);
+        truckTime+=dt;
+      }
       if(state==='inserting'&&range.arrival.tick(camera,dt)){
         range.arrival.reset();setInsertion(landingPoint);weapons.show(true);begin(false);
       }
@@ -62422,7 +62473,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       range.focus(Math.min(graphicsHigh?264:251,Math.max(0,camera.position.x)));
       range.update(dt);
       audio.harbourAudio((state==='playing'||state==='departing')&&!document.hidden?camera.position.x:0,camera.position.z);
-      audio.rotor(state==='inserting'&&arrivalKind==='air'&&!document.hidden?8:(state==='playing'||state==='departing')&&round.mode==='patrol'&&!document.hidden
+      audio.rotor(state==='inserting'&&arrivalKind==='air'&&!document.hidden?8:(state==='playing'||state==='departing')&&round.mode==='patrol'&&!round.sweep&&!document.hidden
         ?Math.hypot(camera.position.x-helipad.x,camera.position.y-helipad.y-2,camera.position.z-helipad.z):Infinity);
       weapons.update(dt,{ads,moving:state==='playing'&&controls.moving,sprinting:controls.sprinting,sliding:controls.sliding,crouching:controls.crouching,reloading:reloadRemaining>0,remaining:reloadRemaining,active:state==='playing'});
       const zoom = weapons.adsAmount;
@@ -62434,9 +62485,9 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       // The restored simulation camera keeps the actual feet and aim stable.
       if(state==='playing'&&landingAge<.32){
         const t=landingAge;
-        const magnitude=landingPower*(ads?.55:1)*Math.exp(-13*t);
-        camera.position.y-=magnitude*Math.sin(31*t+.42);
-        camera.position.x+=magnitude*.103*Math.sin(62*t);
+        const magnitude=landingPower*(ads?.55:1)*Math.exp(-11*t);
+        camera.position.y-=magnitude*(Math.sin(32*t+.42)+.16*Math.sin(97*t));
+        camera.position.x+=magnitude*.18*Math.sin(62*t);
         landingAge+=dt;
       }
       if (state==='playing' && grenade.shake>.001) {

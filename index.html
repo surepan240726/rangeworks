@@ -375,7 +375,7 @@ body[data-state=inserting] #viewport>:not(#world),body[data-state=inserting] .ar
 @media(max-width:590px){
  .deploy .ops{grid-template-columns:1fr}
  .deploy .methods{grid-template-columns:1fr 1fr}
- .methods button:last-child{grid-column:1/-1}
+
  .tac .pin{width:27px;height:27px;font-size:12px}
  #modal.deploy .modal-content{padding:11px}
 }
@@ -394,6 +394,10 @@ body[data-state=inserting] #viewport>:not(#world),body[data-state=inserting] .ar
  .tac canvas{height:min(44dvh,26vw)}
  .pointNames button{padding:5px;font-size:11px}
 }
+body.crash #touch-grenade,body.crash .weapon-card:not([data-weapon="0"]),#survival{display:none!important}
+body.crash .weapon-list{grid-template-columns:1fr;width:95px}
+body.crash[data-state=playing] #survival{display:flex!important;align-items:center;gap:8px;position:absolute;z-index:9;top:15%;left:50%;transform:translateX(-50%);color:#ffe293;background:#101c20e8;border-left:3px solid #ffc353;font-size:clamp(11px,1.55vw,16px);padding:6px 10px;pointer-events:none;white-space:nowrap}
+#survival i{font:700 19px monospace}
 </style>
 </head>
 <body data-state="ready">
@@ -406,6 +410,7 @@ body[data-state=inserting] #viewport>:not(#world),body[data-state=inserting] .ar
 
   <main class="viewport" id="viewport" aria-label="3D 靶场">
     <canvas id="world" tabindex="0" aria-label="3D 射击区，点击进入训练"></canvas>
+    <div id="survival"><i>↑</i><b></b></div>
     <div class="screen-shade"></div>
 
     <section class="mode-hud">
@@ -57124,6 +57129,10 @@ const sceneModule = (() => {
     const ocean=new THREE.Mesh(new THREE.PlaneGeometry(172,384,102,224),seaShader);
     ocean.rotation.x=-halfPi;ocean.position.set(322.2,seaLevel,-13);root.add(ocean);
     function portQuality(high){
+      rescue.quality(high);rescue.arrival.quality(high);
+      for(const {ship} of fleet){
+        ship.material.metalness=high?.38:.09;ship.material.roughness=high?.46:.86;
+      }
       seaShader.uniforms.detail.value=high?1:0;
       for(const {reflection,outfit} of fleet){reflection.visible=true;outfit(high)}
     }
@@ -57385,7 +57394,7 @@ const sceneModule = (() => {
           if(t<duration)return false;
           group.add(rider);reset();return true;
         }
-        return {start,tick,reset};
+        return {quality:vehicleFinish(T,truck,'truck'),start,tick,reset};
       }
       const home=air.position.clone();
       let departure=null;
@@ -57434,6 +57443,32 @@ const sceneModule = (() => {
           camera.lookAt(air.position.x-(1.96-1.13*step)*(1-lift),air.position.y+1.42,air.position.z+.54);
         }
       }
+      const battery=new T.Group(),turret=new T.Group();
+      battery.position.set(222,0,-28);root.add(battery);battery.add(turret);
+      battery.visible=false;
+      function armor(parent,x,y,z,w,h,d,color,tilt=0,lit=false){
+        const piece=new T.Mesh(box,lit?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.55,metalness:.35}));
+        piece.scale.set(w,h,d);piece.position.set(x,y,z);piece.rotation.z=tilt;
+        piece.castShadow=true;parent.add(piece);return piece;
+      }
+      armor(battery,0,.28,0,2.75,.56,2.45,ink);
+      armor(battery,0,.85,0,2.25,1,2.15,olive);
+      armor(turret,0,1.65,0,1.85,.81,1.52,ink);
+      for(const s of [-1,1]){
+        armor(turret,0,1.8,s*.81,1.22,.89,.42,olive);
+        for(const j of [-1,1]){
+          armor(turret,1.14,2.47,s*.81+j*.12,2.42,.128,.14,ink,.58);
+          armor(turret,2.1,3.1,s*.81+j*.12,.37,.16,.17,signal,.58);
+        }
+        for(let n=0;n<7;n++)armor(battery,n*.28-.86,.86,s*1.09,.12,.55,.05,ink);
+      }
+      armor(battery,-.75,2.12,0,.12,2.1,.12,ink);
+      const radar=armor(battery,-.75,3.28,0,.21,.73,1.65,olive);
+      armor(battery,1.16,1.04,0,.26,.81,1.06,ink);
+      const lamp=armor(battery,1.31,1.12,0,.055,.43,.84,0xff4926,0,true);
+      for(let i=0;i<8;i++)armor(battery,1.39,.32,i*.27-.95,.045,.29,.13,signal,0,true);
+      collision.add(box,new T.Matrix4().makeScale(2.7,2.33,2.4).setPosition(222,1.165,-28),'metal');
+      const aaHull=collision.shapes.at(-1);aaHull.disabled=true;
       const solids=[];
       function solid(y,z,w,h,d){
         const m=new T.Matrix4().makeScale(w,h,d);
@@ -57444,14 +57479,19 @@ const sceneModule = (() => {
       solid(1.3,.12,1.94,1.98,2.98);solid(1.41,-1.88,1.58,1.52,1.25);
       solid(1.75,2.91,.46,.54,2.82);solid(2.34,4.22,.24,1.56,.48);
       return {
-        arrival:makeArrival(),
+        quality:vehicleFinish(T,air,'heli'),arrival:makeArrival(),
+        shutdown(){lamp.material.color.setHex(0x43ffaf);turret.rotation.z=-.42},
         depart(camera,sea,time){departure={camera,sea,time}},
-        enable(value){
+        enable(value,crash=false){
+          battery.visible=crash;aaHull.disabled=!crash;
+          float.visible=line.visible=davit.visible=!crash;
+          lamp.material.color.setHex(0xff4926);turret.rotation.z=0;
           departure=null;rider.visible=false;door.position.z=0;
           air.position.copy(home);air.rotation.set(0,0,0);
           group.visible=value;for(const s of solids)s.disabled=!value},
         tick(t,high){
           if(!group.visible)return;
+          if(battery.visible&&!turret.rotation.z)radar.rotation.y=t*2;
           main.rotation.y=t*18.8;tail.rotation.x=-t*43.2;
           beacon.visible=t%.92<.135;
           const a=x*.39+z*.23-.94*t,b=x*.17-z*.68-1.17*t;
@@ -57965,6 +58005,225 @@ const sceneModule = (() => {
 })();
 
 // locale.js
+function pilotText(){
+  return ({
+    'zh-CN':['坠机求生','仅限手枪 · 敌人持续增援。关闭防空设施，夺取直升机飞离。','游向黄梯','靠近防空设施','夺取直升机','关闭防空','启动引擎','','防空设施','已关闭','落海后沿箭头上岸，靠近目标并停留即可互动。'],
+    en:['Pilot down','Pistol only. Endless pursuit. Disable air defenses and steal the helicopter.','Swim to ladder','Disable air defense','Board helicopter','Disabling','Starting engine','','Air defense','Offline','Swim ashore. Stay near each objective to interact.'],
+    ru:['Пилот сбит','Только пистолет. Подкрепления бесконечны. Отключите ПВО и угоните вертолёт.','К лестнице','Отключить ПВО','К вертолёту','Отключение','Запуск','','ПВО','Отключена','Плывите к лестнице. Для действия задержитесь у цели.']
+  })[document.getElementById('language').value]
+}
+// Keep each fitting in its vehicle's local frame, including the wreck.
+function vehicleFinish(T,model,type){
+  const extras=new T.Group(),plain=[],curves=[];
+  const alloy=new T.MeshStandardMaterial({color:0x69737a,roughness:.31,metalness:.72});
+  const dark=new T.MeshStandardMaterial({color:0x182126,roughness:.52,metalness:.44});
+  const glass=new T.MeshStandardMaterial({color:0x24516a,metalness:.52,roughness:.075,envMapIntensity:1.65});
+  const trim=new T.MeshStandardMaterial({color:0xd9d9c3,roughness:.38,metalness:.28});
+  const cube=new T.BoxGeometry(),tube=new T.CylinderGeometry(1,1,1,28);
+  function fit(m,x,y,z,w,h,d,g=cube){
+    const a=new T.Mesh(g,m);extras.add(a);a.position.set(x,y,z);a.scale.set(w,h,d);return a;
+  }
+  model.traverse(o=>{
+    if(!o.isMesh||!o.material.isMeshStandardMaterial)return;
+    const orig=o.material,high=orig.clone(),c=orig.color.getHex();
+    high.flatShading=false;
+    const windowPane=c===0x1d4555||c===0x39617b||orig.roughness===.12;
+    high.metalness=windowPane?.55:c===0x1d2424?.03:c===0x7b785d?.06:.41;
+    high.roughness=windowPane?.07:c===0x7b785d?.92:c===0x1d2424?.81:.36;
+    if(windowPane)high.envMapIntensity=1.65;
+    plain.push([o,orig,high]);
+    const g=o.geometry;
+    if(type==='jet'){
+      if(g.type==='CylinderGeometry')curves.push([o,g,new T.CylinderGeometry(.68,.84,7.9,48)]);
+      if(g.type==='ConeGeometry')curves.push([o,g,new T.ConeGeometry(.69,3.1,48)]);
+      if(g.type==='IcosahedronGeometry')curves.push([o,g,new T.SphereGeometry(1,40,24)]);
+    }
+  });
+  for(const s of [-1,1]){
+    if(type==='jet'){
+      const ring=new T.TorusGeometry(.45,.065,8,32);
+      for(let j=0;j<3;j++)fit(j===2?alloy:dark,s*.54,0,4.69+j*.092,1,1,1,ring);
+      fit(alloy,s*.82,-.15,-1.4,.49,.19,.49,tube).rotation.x=Math.PI/2;
+      fit(dark,s*.82,-.15,-1.51,.42,.04,.415,tube).rotation.x=Math.PI/2;
+      for(let j=0;j<5;j++)fit(alloy,s*.82,-.44+j*.14,-1.54,.55,.025,.04);
+      fit(dark,s*3.58,.117,3.1,4.2,.012,.045).rotation.y=-s*.15;
+      fit(alloy,s*2.9,.122,1.87,.035,.014,2.37);
+      fit(trim,s*4.87,.12,2.68,.24,.02,1.51).rotation.y=s*.14;
+      fit(alloy,s*5.92,0,2.62,.069,1.94,.069,tube).rotation.x=Math.PI/2;
+      fit(dark,s*.85,.43,.84,.52,.09,2.22);
+      for(let j=0;j<9;j++)fit(alloy,s*.85,.49,.13+j*.17,.41,.03,.065);
+    }else if(type==='heli'){
+      fit(alloy,s*.72,2.42,.41,.245,1.57,.245,tube).rotation.x=Math.PI/2;
+      fit(dark,s*.72,2.42,1.21,.2,.04,.2,tube).rotation.x=Math.PI/2;
+      for(let j=0;j<8;j++)fit(dark,s*.952,2.43,-.21+j*.105,.033,.18,.044);
+      for(let j=0;j<12;j++)fit(alloy,s*1.031,.62,-1.09+j*.19,.041,.044,.044);
+      fit(dark,s*.63,1.93,-2.12,.039,.9,.053).rotation.x=.61;
+      fit(trim,s*.192,2.25,3.46,.03,.13,.53);
+    }else{
+      fit(alloy,s*1.38,2.16,-2.6,.62,.05,.06);
+      fit(dark,s*1.58,2,-2.62,.24,.47,.09);
+      fit(glass,s*1.58,2,-2.56,.19,.41,.04);
+      fit(dark,s*.55,1.8,-2.854,1.01,.042,.045).rotation.z=.28;
+      fit(alloy,s*1.15,1.09,3.23,.08,.41,.08);
+      for(let j=0;j<10;j++)fit(alloy,s*1.26,1.42,-.83+j*.41,.036,.05,.05);
+      for(let j=0;j<5;j++)fit(dark,s*.83,1.325,3.218,.52,.027,.019).position.y=.77+.05*j;
+      fit(dark,s*1.15,.64,-2,.55,.1,1.53);
+    }
+  }
+  if(type==='jet')fit(alloy,0,0,-6.97,.026,.96,.026,tube).rotation.x=Math.PI/2;
+  if(type==='truck')fit(alloy,0,.65,3.28,2.37,.115,.18);
+  extras.visible=false;model.add(extras);
+  return high=>{
+    extras.visible=high;
+    for(const [o,a,b] of plain)o.material=high?b:a;
+    for(const [o,a,b] of curves)o.geometry=high?b:a;
+  };
+}
+function makeCrash(T,scene,audio){
+  const V=T.Vector3,root=new T.Group(),jet=new T.Group(),pilot=new T.Group(),chute=new T.Group();
+  scene.add(root);root.visible=false;root.add(jet,pilot);pilot.add(chute);
+  const steel=0x626e75,black=0x192731,paint=0x98a5a9,orange=0xf98024;
+  const cube=new T.BoxGeometry(),ball=new T.IcosahedronGeometry(1,1);
+  function add(parent,geo,color,x,y,z,w,h,d,lit=false){
+    const mat=lit?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,flatShading:true});
+    const mesh=new T.Mesh(geo,mat);
+    parent.add(mesh);mesh.position.set(x,y,z);mesh.scale.set(w,h,d);return mesh;
+  }
+  // Sweep the wing panels aft and taper the nose along local -Z.
+  const shaft=new T.CylinderGeometry(.68,.84,7.9,10);
+  add(jet,shaft,steel,0,0,.38,1,1,1).rotation.x=-Math.PI/2;
+  add(jet,new T.ConeGeometry(.69,3.1,10),paint,0,0,-5.1,1,1,1).rotation.x=-Math.PI/2;
+  add(jet,ball,black,0,.55,-1.92,.59,.6,1.88);
+  add(jet,ball,0x39617b,0,.68,-1.91,.53,.51,1.61);
+  add(jet,cube,black,0,.93,-1.39,1,.43,.132);
+  for(const s of [-1,1]){
+    add(jet,cube,steel,s*.81,-.15,1.45,.89,1,5.6);
+    add(jet,cube,black,s*.81,-.15,-1.36,.75,.83,.04);
+    const wing=new T.BoxGeometry(1,1,1);
+    const p=wing.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const q=.5+s*p.getX(i);
+      p.setXYZ(i,s*(.68+q*5.25),p.getY(i)*.22,-.45+3.1*q+p.getZ(i)*(5.65-4.46*q));
+    }
+    wing.computeVertexNormals();
+    add(jet,wing,paint,0,0,0,1,1,1);
+    add(jet,cube,orange,5.86*s,0,2.65,.25,.25,1.32);
+    add(jet,cube,steel,s*2,.03,4.33,3,.18,1.46).rotation.y=-s*.4;
+    const fin=add(jet,cube,black,s*1.14,1.14,3.95,.17,2.64,1.51);
+    fin.rotation.set(.48,0,-s*.26);
+    add(jet,cube,orange,s*1.4,2.02,4.42,.21,.32,1.53).rotation.copy(fin.rotation);
+    add(jet,cube,black,s*.54,0,4.38,.91,.91,.78);
+    add(jet,ball,0xffad3a,s*.54,0,4.8,.37,.37,.54,true);
+    add(pilot,cube,black,s*.144,-.44,-.079,.206,.75,.23).rotation.x=.24;
+    add(pilot,cube,0x515a3b,s*.317,.44,0,.14,.65,.2).rotation.z=-s*.49;
+    add(pilot,cube,black,s*.46,.745,0,.16,.19,.19);
+  }
+  add(pilot,cube,0x55613f,0,.14,0,.48,.71,.38);
+  add(pilot,cube,black,0,.2,.207,.41,.52,.16);
+  add(pilot,ball,orange,0,.69,0,.231,.259,.236);
+  add(pilot,ball,black,0,.71,-.12,.227,.136,.158);
+  function connect(m,a,b){
+    m.position.lerpVectors(a,b,.5);m.scale.z=a.distanceTo(b);m.lookAt(b);
+  }
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8;
+    const panel=add(chute,new T.SphereGeometry(1,3,6,a,Math.PI/8+.002,0,1.49),
+      i%4<2?0xee7026:0xede6d0,0,4.8,0,3.89,2.06,3.89);
+    panel.material.side=T.DoubleSide;
+    const end=new V(-3.86*Math.cos(a),4.95,3.86*Math.sin(a));
+    connect(add(chute,cube,black,0,0,0,.02,.02,1),new V(Math.sign(end.x)*.44,.73,0),end);
+  }
+  const shots=Array.from({length:11},()=>add(root,cube,0xffdf63,0,0,0,.128,.128,1,true));
+  const smoke=Array.from({length:43},(_,i)=>{
+    const puff=add(root,ball,i%2?0x333337:0x53504e,0,0,0,1,1,1);
+    puff.material.transparent=true;puff.material.depthWrite=false;return puff;
+  });
+  const fire=Array.from({length:24},(_,i)=>add(root,ball,[0xff651b,0xffad1f,0xffe39a][i%3],0,0,0,1,1,1,true));
+  const light=new T.PointLight(0xff881f,0,32,1.6);
+  root.add(light);
+  let t=0;
+  const sat=q=>Math.max(0,Math.min(1,q)),ease=q=>{q=sat(q);return q*q*(3-2*q)};
+  const path=(u,v)=>{
+    const f=sat((u-2.35)/2.55);
+    return v.set(268-16*f*f,31-30.75*f*f,13-11.9*Math.min(u,4.9));
+  };
+  const start=new V(222,2.4,-28),a=new V(),b=new V(),focus=new V();
+  function wreck(){
+    const age=t-4.9;
+    light.position.copy(jet.position);light.position.y+=2;
+    light.intensity=age>=0?52+1300*Math.exp(-age*5):t>1.86?20:0;
+    fire.forEach((m,i)=>{
+      m.visible=t>1.86;
+      const p=(i*.618+t*1.25)%1,r=i*5.04;
+      const burst=age>=0?Math.sin(Math.PI*sat(age/.97)):0;
+      const radius=age>=0?2.6+burst*4:.72;
+      m.position.copy(jet.position);
+      m.position.x+=Math.cos(r)*radius*p;
+      m.position.z+=Math.sin(r)*radius*p+(age<0?4:0);
+      m.position.y+=p*(age>=0?4+burst*7:2);
+      m.scale.setScalar((1-p)*(age>=0?2.15+3.85*burst:1));
+    });
+    smoke.forEach((m,i)=>{
+      const u=(t-1.86+i*5/43)%5,when=t-u;
+      m.visible=when>=1.86&&u>=0;
+      if(!m.visible)return;
+      path(when,m.position);
+      m.position.x+=Math.cos(i*3.6)*u*.63-u*1.55;
+      m.position.z+=Math.sin(i*2.7)*u*.47+(when<4.9?4:0);
+      m.position.y+=u*(when<4.9?2.1:5.25);
+      m.scale.setScalar(.62+u*1.14);
+      m.rotation.z=u*.52+i;m.material.opacity=.91*(1-u/5);
+    });
+  }
+  function tick(camera,dt){
+    const last=t;t+=dt;
+    const hit=k=>last<k&&t>=k;
+    path(t,jet.position);
+    const f=sat((t-2.35)/2.55);
+    jet.rotation.set(-f*.77,-.12*f,.14*Math.sin(t*2)+f*4.63,'YXZ');
+    shots.forEach((m,i)=>{
+      const launch=.32+.135*i,q=(t-launch)/.47;
+      if(hit(launch))audio.fire(1);
+      m.visible=q>=0&&q<1;
+      if(!m.visible)return;
+      path(launch+.47,b);
+      if(i<8)b.y+=Math.sin(i*1.8)*4;
+      a.lerpVectors(start,b,q);b.lerpVectors(start,b,q+.14);connect(m,a,b);
+    });
+    if(hit(1.86)||hit(4.9))audio.explosion();
+    if(hit(2.28)||hit(2.53))audio.beep();
+    if(hit(3.65))audio.slide('sand',true);
+    if(hit(8.97))audio.land('sea',1);
+    wreck();
+    const e=Math.max(0,t-2.54),open=ease((t-3.36)/.57);
+    pilot.visible=e>0;
+    pilot.position.set(268+1.75*Math.sin(e*.973),32+5.12*Math.sin(Math.PI*sat(e/2))-32.65*sat((t-4.54)/4.46),-17.226-1.774*ease(e/1.32));
+    pilot.rotation.z=.143*Math.sin(e*3);
+    chute.visible=open>0;chute.scale.set(open,Math.sqrt(open),open);
+    const width=Math.max(1,Math.min(2.05,1/camera.aspect));
+    if(t<2.65){
+      camera.position.copy(jet.position).add(a.set(11*width,6,10*width));
+      focus.copy(jet.position);focus.y-=1.6;
+    }else if(t<4.38){
+      camera.position.copy(pilot.position).add(a.set(10*width,3.2,8*width));
+      focus.copy(pilot.position);focus.y+=open*2.3;
+    }else if(t<5.82){
+      camera.position.set(268,16,-45);
+      focus.copy(jet.position);focus.y+=3;
+    }else{
+      camera.position.copy(pilot.position).add(a.set(6.4*width,3,7*width));
+      focus.copy(pilot.position);focus.y+=2.65;
+      const k=ease((t-8.07)/.91);
+      camera.position.lerp(a.set(268,-.65,-19),k);
+      focus.lerp(b.set(264.7,-1.17,-23),k);
+      pilot.visible=k<.78;
+    }
+    camera.lookAt(focus);
+    return t>=9;
+  }
+  return {quality:vehicleFinish(T,jet,'jet'),start(){root.visible=true;t=0},reset(){root.visible=false;t=0},tick,ambient(dt){if(root.visible&&t>=9){t+=dt;wreck()}}};
+}
+
 function sweepWords(){
   return ({
     'zh-CN':['歼灭','消灭全部敌人，无需撤离。箭头仅提示大致方向。不限时。','剩余敌人','歼灭完成','已击败'],
@@ -60100,7 +60359,7 @@ const uiModule = (() => {
       [tr('averageReaction'), round.averageReaction === null ? '—' : round.averageReaction + ' ms', ''],
     ];
     if(round.mode==='patrol'){
-      entries[2]=round.sweep?[sweepWords()[4],round.kills+'/3','']:[tr('keyLabel'),round.hasKey?'1/1':'0/1',''];
+      entries[2]=round.crash?[pilotText()[8],round.disabledAA?pilotText()[9]:'—','']:round.sweep?[sweepWords()[4],round.kills+'/3','']:[tr('keyLabel'),round.hasKey?'1/1':'0/1',''];
       entries[3]=[tr('elapsedLabel'),Math.floor(round.elapsed)+' s',''];
     }
     return '<span class="result-grade" aria-label="'+tr('grade')+' ' + round.grade + '">' + round.grade + '</span>' +
@@ -60124,7 +60383,7 @@ const uiModule = (() => {
         '<button data-gfx="high" aria-pressed="'+ctx.settings.high+'">[02]　'+tr('termExperimental')+'</button>'+
         '<button data-action="resume">[03]　'+tr('termExit')+'</button></div>',
       help: () => helpPanel(ctx.touch),
-      pause: () => heading(ctx.round.sweep?sweepWords()[0]:modes[ctx.round.mode].name, tr('paused')) +
+      pause: () => heading(ctx.round.crash?pilotText()[0]:ctx.round.sweep?sweepWords()[0]:modes[ctx.round.mode].name, tr('paused')) +
         actions(primary('resume', tr('resume')), secondary('settings', tr('settings')), secondary('modes', tr('changeMode')), secondary('finish', tr('finish'))),
       results: () => resultPanel(ctx.round),
     };
@@ -60187,7 +60446,7 @@ const uiModule = (() => {
     const state = document.body.dataset.state;
     const session = { playing: tr('active'), paused: tr('pausedStatus'), results: tr('complete') };
     label('session-label', session[state] || tr('standby'));
-    label('mode-title', round.sweep?sweepWords()[0]:mode.name);
+    label('mode-title', round.crash?pilotText()[0]:round.sweep?sweepWords()[0]:mode.name);
     label('mode-en', tr('modes'));
     label('score', String(round.score).padStart(4, '0'));
     label('accuracy', round.accuracy + '%');
@@ -60832,14 +61091,110 @@ function createPatrol(T,scene,range,camera){
     }
     return 0;
   }
+  // A shared reverse breadth-first field routes the search party along ground lanes.
+  // Static edges are cached. Recheck the actual step for moving doors.
+  let hunting=false,lanes=null,replan=0;
+  function safeFoot(x,z){
+    return baseHeight(x,z)===0 && (x-222)**2+(z+28)**2>5.76 &&
+      !range.sphereContact(sample.set(x,.46,z),.43) &&
+      !range.sphereContact(sample.set(x,1.28,z),.43);
+  }
+  function buildLanes(){
+    const grid=new Map();
+    for(let z=-49;z<=23;z+=3)for(let x=37;x<=265;x+=3){
+      if(!safeFoot(x,z))continue;
+      const n={x,z,links:[]};
+      grid.set(z*300+x,n);
+      for(const key of [z*300+x-3,(z-3)*300+x]){
+        const m=grid.get(key);
+        if(!m)continue;
+        let clear=true;
+        for(let k=1;k<7&&clear;k++)clear=safeFoot(x+(m.x-x)*k/7,z+(m.z-z)*k/7);
+        if(clear){m.links.push(n);n.links.push(m)}
+      }
+    }
+    const groups=[];
+    for(const n of grid.values()){
+      if(n.used)continue;
+      const q=[n];n.used=true;
+      for(const v of q)for(const m of v.links)if(!m.used){m.used=true;q.push(m)}
+      groups.push(q);
+    }
+    return groups.sort((a,b)=>b.length-a.length)[0];
+  }
+  function deployHunters(){
+    lanes??=buildLanes();replan=0;
+    bots.forEach((b,i)=>{
+      const zone=[244,226,206,181,139,88][i];
+      const points=lanes.filter(n=>Math.abs(n.x-zone)<8&&Math.abs(n.z+12)<29);
+      const pool=points.length?points:lanes;
+      b.node=pool[Math.floor(Math.random()*pool.length)];
+      readyHunter(b,i);
+    });
+  }
+  function track(){
+    const p=camera.position;
+    let seed,best=Infinity;
+    for(const n of lanes){
+      n.to=null;
+      const d=(p.x-n.x)**2+(p.z-n.z)**2;
+      if(d<best){seed=n;best=d}
+    }
+    const q=[seed];seed.to=seed;
+    for(const v of q)for(const n of v.links)if(!n.to){n.to=v;q.push(n)}
+  }
+  function pursue(b,p,dt){
+    const c=camera.position;
+    if(b.node && Math.hypot(p.x-b.node.x,p.z-b.node.z)<.01)b.node=b.node.to;
+    const near=Math.hypot(c.x-p.x,c.z-p.z)<2.2;
+    const goal=near?c:b.node;
+    const dx=goal.x-p.x,dz=goal.z-p.z,d=Math.hypot(dx,dz);
+    if(d<.001)return 0;
+    const yaw=Math.atan2(dx,dz)-b.root.rotation.y;
+    b.root.rotation.y+=Math.atan2(Math.sin(yaw),Math.cos(yaw))*Math.min(1,dt*9);
+    const v=Math.min(d,dt*b.speed),x=p.x+v*dx/d,z=p.z+v*dz/d;
+    if(near||!safeFoot(x,z))return 0;
+    for(const other of bots){
+      if(!other.live||other===b||other.down)continue;
+      const o=other.root.position;
+      if(Math.hypot(x-o.x,z-o.z)<.83&&Math.hypot(x-o.x,z-o.z)<Math.hypot(p.x-o.x,p.z-o.z))return 0;
+    }
+    p.x=x;p.z=z;return v;
+  }
+
+  function readyHunter(b,i){
+      b.root.position.set(b.node.x,0,b.node.z);
+      b.root.rotation.set(0,0,0);
+      Object.assign(b,{live:true,wait:0,scan:0,phase:i,down:0,speed:4.4+Math.random()*1.5});
+      initHealth(b);
+  }
+  function reinforce(){
+    const b=bots.find(o=>!o.live);
+    if(!b)return;
+    camera.updateWorldMatrix(true,false);
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    sphere.radius=2.1;
+    const first=Math.floor(Math.random()*lanes.length);
+    for(let i=0;i<lanes.length;i++){
+      const n=lanes[(first+i)%lanes.length];
+      const d=Math.hypot(n.x-camera.position.x,n.z-camera.position.z);
+      if(d<21||d>58||!safeFoot(n.x,n.z))continue;
+      sphere.center.set(n.x,1,n.z);
+      if(frustum.intersectsSphere(sphere)||bots.some(o=>o.live&&o.root.position.distanceTo(sphere.center)<6))continue;
+      b.node=n;readyHunter(b,i);return;
+    }
+  }
   let sweep=false;
-  function reset(mode,eliminate=false){
+  function reset(mode,eliminate=false,crash=false){
+    hunting=crash;
     sweep=eliminate;
     mesh.visible=mode==='free'||mode==='patrol';
     for(const b of bots){b.live=false;b.role=null;b.floor=0;b.open=false;b.danger=0;b.sheltered=false}
     mesh.count=0;
     if(operatorBatches)for(const {rig} of operatorBatches)rig.visible=false;
-    startMission(mode);update(0);
+    startMission(hunting?'free':mode);
+    if(hunting)deployHunters();
+    update(0);
   }
   function update(dt){
     if(!mesh.visible)return;
@@ -60847,7 +61202,8 @@ function createPatrol(T,scene,range,camera){
     for(const b of bots)if(b.hurt>0)b.hurt=Math.max(0,b.hurt-dt);
     if(active)sense(dt);
     delay-=dt;
-    if(!sweep&&delay<=0){
+    if(hunting&&(replan-=dt)<=0){track();reinforce();replan=.55}
+    if(!hunting&&!sweep&&delay<=0){
       const pool=active?bots.slice(3):bots;
       const idle=pool.find(b=>!b.live) || pool.find(b=>!b.down&&
         camera.position.x>33 && b.root.position.distanceToSquared(camera.position)>70*70);
@@ -60865,33 +61221,37 @@ function createPatrol(T,scene,range,camera){
           root.updateMatrixWorld(true);return;
         }
       }
-      if(!b.role)seekCover(b,dt);
-      const [x,z]=b.via||b.route[b.next],dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
-      const pace=b.role?teamPace(b,dt):b.sheltered?0:b.danger?4.6:b.speed;
-      const v=b.wait>0?0:Math.min(d,dt*pace);
-      b.wait-=dt;
-      if(d>.001&&(!b.role||pace>0)){
-        const targetYaw=Math.atan2(dx,dz)+(b.wait>0?b.scan*Math.sin(b.wait*2):0);
-        const angle=targetYaw-root.rotation.y;
-        root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*Math.min(1,dt*9);
-        p.x+=dx*v/d;p.z+=dz*v/d;
-      }
-      if(b.open&&d>.001)b.floor+=(b.route[b.next][2]-b.floor)*v/d;
-      if(d<=v+.001){
-        if(b.open){
-          b.floor=b.route[b.next][2];
-          if(b.next===0||b.next===b.route.length-1)b.dir*=-1;
-          b.next+=b.dir;
-        }else if(b.via)b.via=null;
-        else{
-          if(!b.role&&!b.danger&&Math.random()<.27)b.dir*=-1;
-          const from=b.next;
-          b.next=(from+b.dir+4)%4;
-          if(!b.role&&Math.random()<.56)b.via=via(b.route,b.dir>0?from:b.next);
+      let v;
+      if(hunting)v=pursue(b,p,dt);
+      else {
+        if(!b.role)seekCover(b,dt);
+        const [x,z]=b.via||b.route[b.next],dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+        const pace=b.role?teamPace(b,dt):b.sheltered?0:b.danger?4.6:b.speed;
+        v=b.wait>0?0:Math.min(d,dt*pace);
+        b.wait-=dt;
+        if(d>.001&&(!b.role||pace>0)){
+          const targetYaw=Math.atan2(dx,dz)+(b.wait>0?b.scan*Math.sin(b.wait*2):0);
+          const angle=targetYaw-root.rotation.y;
+          root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*Math.min(1,dt*9);
+          p.x+=dx*v/d;p.z+=dz*v/d;
         }
-        b.wait=!b.role&&!b.danger&&!b.open&&Math.random()<.45?.6+Math.random()*1.65:0;
-        if(!b.role)b.speed=1.5+Math.random()*1.8;
-        b.scan=(Math.random()-.5)*2.6;
+        if(b.open&&d>.001)b.floor+=(b.route[b.next][2]-b.floor)*v/d;
+        if(d<=v+.001){
+          if(b.open){
+            b.floor=b.route[b.next][2];
+            if(b.next===0||b.next===b.route.length-1)b.dir*=-1;
+            b.next+=b.dir;
+          }else if(b.via)b.via=null;
+          else{
+            if(!b.role&&!b.danger&&Math.random()<.27)b.dir*=-1;
+            const from=b.next;
+            b.next=(from+b.dir+4)%4;
+            if(!b.role&&Math.random()<.56)b.via=via(b.route,b.dir>0?from:b.next);
+          }
+          b.wait=!b.role&&!b.danger&&!b.open&&Math.random()<.45?.6+Math.random()*1.65:0;
+          if(!b.role)b.speed=1.5+Math.random()*1.8;
+          b.scan=(Math.random()-.5)*2.6;
+        }
       }
       b.phase+=v*4;
       const swing=v?Math.sin(b.phase):0;
@@ -61415,7 +61775,7 @@ function createDetail(T,renderer,scene,camera,range){
     graphicsHigh=enabled;
     if(enabled&&!post)build();
     for(const swap of swaps)swap();
-    range.selectWorld(enabled);range.portQuality?.(enabled);
+    range.selectWorld(enabled);range.portQuality?.(enabled);range.jetQuality(enabled);
     scene.environment=enabled?env:null;
     scene.environmentIntensity=.64;
     sky.material=enabled?detailSky:originalSky;
@@ -62085,13 +62445,30 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   const entries=[
     [38,-15,-1.57],[109,-42,Math.PI],[117,22,0],[222,-28,-1.1],[261,-25,1.57]
   ];
-  const insertion={air:[172,-23,-Math.PI/2],sea:[268,-19,.69],truck:[109,-26,Math.PI]};
+  let crashMovie,oldGun=1,holdTime=0;
+  const banner=byId('survival');
+  function survivalStep(dt){
+    const t=pilotText(),p=camera.position,wet=controls.swimming;
+    const goal=wet?[264.7,-23]:round.disabledAA?[66,-13]:[222,-28];
+    const dx=goal[0]-p.x,dz=goal[1]-p.z,d=Math.hypot(dx,dz);
+    const inside=!wet&&controls.grounded&&d<(round.disabledAA?3.65:3.2)&&Math.abs(controls.feet-(round.disabledAA?5.88:0))<.45;
+    holdTime=inside?holdTime+dt:0;
+    banner.firstElementChild.style.transform='rotate('+(Math.atan2(dx,-dz)+camera.rotation.y)+'rad)';
+    banner.lastElementChild.textContent=inside?t[round.disabledAA?6:5]+' '+Math.min(100,Math.floor(holdTime*65))+'%':
+      t[wet?2:round.disabledAA?4:3]+'  '+Math.ceil(d)+' m'+(round.disabledAA&&!wet&&controls.feet<5?' ↑':'');
+    if(holdTime<1.55)return;
+    holdTime=0;audio.beep();
+    if(!round.disabledAA){round.disabledAA=true;round.score+=500;range.rescue.shutdown();refresh();return}
+    round.extracted=true;round.bySea=false;round.score+=1500;round.finish();
+    return 1500;
+  }
+  const insertion={air:[268,-19,.69],truck:[109,-26,Math.PI]};
   const deploymentText={
     'zh-CN':['行动部署','击败目标，拾取密钥，乘直升机或货轮撤离。不限时。','随机渗透','直升机索降','海上潜入','运输车抵达','自选出生','西侧山谷','北部公路','南部维修站','港口仓库','海岸码头','从图中三个入口随机选择一处。','沿绳索降至港区西侧。','游向黄色梯子，从码头上岸。','在工业园检修区下车。','返回','开始行动','货场','海港'],
     en:['Deployment','Defeat the target, take the key and escape by helicopter or ship. No time limit.','Random entry','Helicopter rappel','Sea approach','Transport truck','Choose entry','West valley','North road','Service yard','Warehouse','Pier','Start at one of the three marked points.','Descend by rope on the west side of the port.','Swim to the yellow ladder and climb onto the pier.','Disembark at the depot service yard.','Back','Deploy','DEPOT','PORT'],
     ru:['Высадка','Устраните цель, заберите ключ и уходите на вертолёте или судне. Время не ограничено.','Случайный вход','С вертолёта','С моря','На грузовике','Выбрать точку','Долина','Северная дорога','Мастерская','Склад','Пирс','Высадка в одной из трёх отмеченных точек.','Спуск по тросу на западе порта.','Плывите к жёлтой лестнице на пирсе.','Высадка у мастерской в промзоне.','Назад','Начать','ДЕПО','ПОРТ']
   };
-  const methods=['random','air','sea','truck','pick'];
+  const methods=['random','air','truck','pick'];
   const methodPaths=[
     'M3 6h3c5 0 6 12 12 12h3m-4-4 4 4-4 4M3 18h3l3-3m6-7 3-2h3m-4-4 4 4-4 4',
     'M6 3h14M13 3v5M3 6l3 6h3l2-4h6l4 5v3H9v-4M12 16v4m5-4v4M8 20h12',
@@ -62112,7 +62489,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     const t=deployWords();
     return '<h2 id="panel-title" tabindex="-1">'+t[0]+'</h2><p class="brief">'+t[1]+'</p>'+
       '<div class="ops"><div class="methods">'+methods.map((key,i)=>
-      '<button data-entry="'+key+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="'+methodPaths[i]+'"/></svg>'+t[i+2]+'</button>').join('')+
+      '<button data-entry="'+key+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="'+methodPaths[i>1?i+1:i]+'"/></svg>'+(i===1?pilotText()[0]:t[i>1?i+3:i+2])+'</button>').join('')+
       '</div><div><div class="tac"><canvas width="1250" height="500"></canvas><span class="zone" style="left:12%">B · '+t[18]+'</span><span class="zone" style="left:61%">C · '+t[19]+'</span></div><div class="pointNames" aria-live="polite"></div></div></div>'+
       '<div class="bottom"><button class="secondary" data-action="modes">‹ '+t[16]+'</button><button class="primary" data-launch>'+t[17]+'　→</button></div>';
   }
@@ -62151,14 +62528,14 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     map.querySelectorAll('.pin').forEach(b=>b.remove());
     names.replaceChildren();
     const special=insertion[method];
-    modal.querySelector('.brief').textContent=['air','sea'].includes(method)?sweepWords()[0]+' · '+sweepWords()[1]:t[1];
+    modal.querySelector('.brief').textContent=method==='air'?pilotText()[1]:t[1];
     function pin([x,z],label,index,active,select){
       const b=document.createElement('button');
       b.className='pin';b.textContent=index;b.setAttribute('aria-label',label);
       b.setAttribute('aria-pressed',active);b.style.left=Math.min(95,Math.max(5,(x-32.8)*.4))+'%';
       b.style.top=(z+62)+'%';b.onclick=select;map.append(b);
     }
-    if(special)pin(special,t[methods.indexOf(method)+2],'◆',true,()=>{});
+    if(special)pin(special,method==='air'?pilotText()[0]:t[5],'◆',true,()=>{});
     else choices.forEach((id,i)=>{
       const active=method==='pick'&&chosen===id;
       const select=()=>{chosen=id;method='pick';renderDeploy()};
@@ -62168,7 +62545,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         b.setAttribute('aria-pressed',active);b.onclick=select;names.append(b);
       }
     });
-    if(method!=='pick')names.textContent=t[12+methods.indexOf(method)];
+    if(method!=='pick')names.textContent=method==='air'?pilotText()[10]:t[method==='truck'?15:12];
     modal.querySelectorAll('[data-entry]').forEach(b=>b.onclick=()=>{method=b.dataset.entry;renderDeploy()});
     modal.querySelector('[data-launch]').onclick=()=>startRound('patrol',insertion[method]||entries[method==='pick'?chosen:choices[Math.floor(Math.random()*3)]]);
   }
@@ -62216,7 +62593,9 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   });
 
   function prepareRound(mode,point) {
-    range?.arrival.reset();
+    range?.arrival.reset();crashMovie?.reset();
+    if(round?.crash)equipment=oldGun;
+    holdTime=0;banner.lastElementChild.textContent='';
     terminal?.setPatrol(mode==='patrol');
     round = createRound(mode);
     firing = false; ads = false; cooldown = 0; reloadRemaining = 0; boltDelay = 0;
@@ -62231,10 +62610,13 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     weapons?.show(true);
     range?.isolate(mode==='patrol');
     range?.resetDoors();
-    round.sweep=mode==='patrol'&&!!point&&['air','sea'].includes(method);
+    round.sweep=false;
+    round.crash=mode==='patrol'&&!!point&&method==='air';
+    document.body.classList.toggle('crash',round.crash);
+    if(round.crash){oldGun=equipment;equipment=0}
     round.kills=0;
-    range?.rescue.enable(mode==='patrol'&&!round.sweep);
-    patrol?.reset(mode,round.sweep);
+    range?.rescue.enable(mode==='patrol',round.crash);
+    patrol?.reset(mode,round.sweep,round.crash);
     targets?.reset(mode);
     weapons?.equip(equipment);
     byId('reload-msg').hidden = true;
@@ -62245,7 +62627,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     hideDialog(); prepareRound(mode,point);
     if(point&&(method==='air'||method==='truck')){
       arrivalKind=method;landingPoint=point;truckTime=0;
-      weapons.show(false);audio.unlock();range.arrival.start(method);
+      weapons.show(false);audio.unlock();if(round.crash)crashMovie.start();else range.arrival.start(method);
       setState('inserting');controls.requestCapture(true);
     }else begin(true);
   }
@@ -62267,7 +62649,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   byId('pause').onclick = () => openPanel('pause');
 
   function equip(next) {
-    if (modal.open || round.done || next === equipment) return;
+    if (round.crash || modal.open || round.done || next === equipment) return;
     equipment = next;
     reloadRemaining = 0; boltDelay = 0; firing = false; ads = false;
     cooldown = .2;
@@ -62331,6 +62713,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         }
       }`);
     range = createRange(THREE,scene);
+    crashMovie=makeCrash(THREE,scene,audio);
     grenade = createGrenade(THREE,scene,(origin,radius)=>{
       audio.explosion();
       if(round.done || state!=='playing') return;
@@ -62360,6 +62743,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       refresh();
       if(round.done)finishRound();
     });
+    range.jetQuality=crashMovie.quality;
     detail=createDetail(THREE,renderer,scene,camera,range);
     detail.set(settings.high);
     controls = createControls(THREE,camera,canvas,{
@@ -62394,7 +62778,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
           byId('reload-msg').hidden=true;
         }
       },
-      onGrenade:() => {if(!controls.swimming)grenade.toss(camera,controls.velocity)},
+      onGrenade:() => {if(!round.crash&&!controls.swimming)grenade.toss(camera,controls.velocity)},
       onPause:() => { if (state === 'playing') openPanel('pause'); },
       onFire:held => { firing=held; if(held)shoot(); },onADS:value => {ads=value;},onReload:reload,onEquip:equip
     });
@@ -62443,7 +62827,8 @@ function createGrenade(T, scene, onBurst, sphereContact) {
             }
           }
           if (firing && weaponData[equipment].automatic) shoot();
-          const bonus=patrol.mission(round,camera,controls);
+          if(round.crash)crashMovie.ambient(dt);
+          const bonus=round.crash?survivalStep(dt):patrol.mission(round,camera,controls);
           if(bonus){
             audio.beep();showHit({bullseye:false},bonus);refresh();
             if(round.cleared)finishRound();
@@ -62462,8 +62847,11 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         if(!document.hidden)audio.truckStep(truckTime+dt,truckTime);
         truckTime+=dt;
       }
-      if(state==='inserting'&&range.arrival.tick(camera,dt)){
+
+      if(state==='inserting'&&(round.crash?crashMovie:range.arrival).tick(camera,dt)){
+        if(round.crash)splash(268,-1.18,-19,2.8);
         range.arrival.reset();setInsertion(landingPoint);weapons.show(true);begin(false);
+        if(round.crash)survivalStep(0);
       }
       if(state==='departing'){
         movieTime+=Math.min(elapsed,.12);
@@ -62473,7 +62861,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       range.focus(Math.min(graphicsHigh?264:251,Math.max(0,camera.position.x)));
       range.update(dt);
       audio.harbourAudio((state==='playing'||state==='departing')&&!document.hidden?camera.position.x:0,camera.position.z);
-      audio.rotor(state==='inserting'&&arrivalKind==='air'&&!document.hidden?8:(state==='playing'||state==='departing')&&round.mode==='patrol'&&!round.sweep&&!document.hidden
+      audio.rotor((state==='playing'||state==='departing')&&round.mode==='patrol'&&!round.sweep&&!document.hidden
         ?Math.hypot(camera.position.x-helipad.x,camera.position.y-helipad.y-2,camera.position.z-helipad.z):Infinity);
       weapons.update(dt,{ads,moving:state==='playing'&&controls.moving,sprinting:controls.sprinting,sliding:controls.sliding,crouching:controls.crouching,reloading:reloadRemaining>0,remaining:reloadRemaining,active:state==='playing'});
       const zoom = weapons.adsAmount;

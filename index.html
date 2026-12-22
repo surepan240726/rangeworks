@@ -59725,13 +59725,8 @@ const audioModule = (() => {
     }
     function ready(){return context && context.state==='running' && volume>0;}
     // Only one ambient mix, faded with distance and stopped on pause.
-    let harbour=null,rainNext=0;
-    function harbourAudio(x,z,yaw=0,shower=0){
-      if(ready()&&shower>.02&&context.currentTime>=rainNext){
-        rainNext=context.currentTime+.105;
-        rustle(0,.41,3400,.36,.048*shower);
-        rustle(.03,.44,940,.54,.036*shower);
-      }
+    let harbour=null;
+    function harbourAudio(x,z,yaw=0){
       const proximity=ready()?Math.min(1,Math.max(0,(x-177)/78)):0;
       if(!proximity){
         if(harbour){
@@ -62095,7 +62090,6 @@ function createDetail(T,renderer,scene,camera,range){
       covered=range.blocked(upRay,17);coverTime=seconds+.16;
     }
     rainfall.visible=rain>.015&&!covered;
-    range.rainSound=rain*(covered?.18:1);
     const high=graphicsHigh;
     sun.position.y=(high?12:48)*(1-.64*sunset);
     solar.value.copy(sun.position).sub(sun.target.position).normalize();
@@ -63501,7 +63495,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       }
       range.focus(Math.min(graphicsHigh?264:251,Math.max(0,camera.position.x)));
       range.update(dt);
-      audio.harbourAudio((state==='playing'||state==='departing')&&!document.hidden?camera.position.x:0,camera.position.z,camera.rotation.y,state==='playing'&&!document.hidden?range.rainSound:0);
+      audio.harbourAudio((state==='playing'||state==='departing')&&!document.hidden?camera.position.x:0,camera.position.z,camera.rotation.y);
       audio.rotor((state==='playing'||state==='departing')&&round.mode==='patrol'&&!round.sweep&&!document.hidden
         ?Math.hypot(camera.position.x-helipad.x,camera.position.y-helipad.y-2,camera.position.z-helipad.z):Infinity);
       weapons.update(dt,{ads,moving:state==='playing'&&controls.moving,sprinting:controls.sprinting,sliding:controls.sliding,crouching:controls.crouching,reloading:reloadRemaining>0,remaining:reloadRemaining,active:state==='playing'});

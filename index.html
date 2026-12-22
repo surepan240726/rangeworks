@@ -55461,7 +55461,7 @@ const collisionModule = (() => {
         if(lo<=hi){
           if(!result)return true;
           if(lo<result.distance){
-            result.distance=lo;result.water=false;
+            result.distance=lo;result.water=false;result.surface=shape.surface;
             result.normal=d.clone().set(nx,ny,nz);
             if(!result.normal.lengthSq())result.normal.copy(d).negate();
           }
@@ -58141,7 +58141,7 @@ const sceneModule = (() => {
         if(ray.origin.x+ray.direction.x*hit.distance>280.2){
           const rc=new THREE.Raycaster(ray.origin,ray.direction,0,hit.distance);
           const face=rc.intersectObject(fleet[0].ship,false)[0];
-          if(face){hit.normal=face.face.normal.clone().transformDirection(face.object.matrixWorld);hit.distance=face.distance;hit.water=false}
+          if(face){hit.normal=face.face.normal.clone().transformDirection(face.object.matrixWorld);hit.distance=face.distance;hit.water=false;hit.surface="metal"}
         }
         return hit;
       },
@@ -59337,7 +59337,10 @@ const weaponsModule = (() => {
       }
     }
     equip(1);update(0);
-    return {show(v){holder.visible=v},renderOptic,equip,update,fire,reload(){reloadTime=weaponData[current].reloadTime;},get adsAmount(){return adsAmount;}};
+    return {show(v){holder.visible=v},renderOptic,equip,update,fire,
+      canFire(){return clearance()<.085 && lowReady<.085},
+      muzzle(){return flare.getWorldPosition(new T.Vector3())},
+      reload(){reloadTime=weaponData[current].reloadTime;},get adsAmount(){return adsAmount;}};
   }
 
   function drawWeaponCard(canvas,index) {
@@ -61882,24 +61885,34 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
       v.base=y;
     }
   };
-  function strike(p,n){
+  function strike(p,n,surface){
     if(Math.abs(p.y)<.04&&puddle(p.x,p.z)){splash(p.x,0,p.z,1);return}
     const mark=item('mark',24,p,0x201d18);
     mark.obj.position.addScaledVector(n,.004);
     mark.obj.quaternion.setFromUnitVectors(axis,n);
     mark.obj.scale.setScalar(.044);
+    if(['step','banister','deck','metal'].includes(surface)){
+      mark.obj.scale.setScalar(.031);
+      for(let i=0;i<9;i++){
+        const v=item('drop',.08+Math.random()*.15,p,i%3?0xffae36:0xfff5cd);
+        v.vel.randomDirection().addScaledVector(n,1.15).multiplyScalar(2+Math.random()*4);
+        v.base=p.y-.75;v.obj.scale.set(.004,.03+Math.random()*.046,.004);
+        v.obj.quaternion.setFromUnitVectors(up,v.vel.clone().normalize());
+      }
+      return;
+    }
     for(let i=0;i<7;i++){
       const v=item('drop',.14+Math.random()*.17,p,i%3?0xb3a18a:0xffca72);
       v.vel.randomDirection().add(n).multiplyScalar(1+Math.random()*3);
       v.base=p.y-.8;v.obj.scale.set(.017,.035,.017);
     }
   }
-  function fire(ray,index){
+  function fire(ray,index,muzzle){
     const start=ray.origin.clone(),dir=ray.direction.clone(),speed=[170,260,390][index];
     const surface=range.trace({origin:start,direction:dir},320);
     const tracer=item('trail',2,start,0xffde8c);
-    tracer.obj.scale.setScalar(.001);
-    const offset=new T.Vector3(.098,-.083,0).applyQuaternion(camera.quaternion);
+    tracer.obj.scale.setScalar(0);
+    const offset=muzzle.clone().sub(start);
     shots.push({index,start,dir,speed,surface,tracer,offset,t:0,ray:new T.Raycaster(start,dir),born:performance.now()});
   }
   function update(dt){
@@ -61927,16 +61940,21 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
       const bot=patrol.shoot(ray,true,s.index),plate=targets.shoot(ray,null,true);
       const hit=bot&&(!plate||bot.distance<plate.distance)?bot:plate;
       const end=hit?hit.distance:s.t;
-      const a=ray.ray.at(Math.max(.27,end-5),tmp).addScaledVector(s.offset,Math.max(0,1-end/14));
+      const depth=s.offset.dot(s.dir),tail=Math.max(depth,end-5);
+      const convergence=Math.max(.001,Math.min(14,s.surface.distance,hit?end:Infinity)-depth);
+      const lateral=s.offset.clone().addScaledVector(s.dir,-depth);
+      const a=ray.ray.at(tail,tmp).addScaledVector(lateral,Math.max(0,1-(tail-depth)/convergence));
       const b=ray.ray.at(end,new T.Vector3()),m=s.tracer.obj;
-      m.position.copy(a).lerp(b,.5);m.scale.set(.008,.008,a.distanceTo(b));m.lookAt(b);
-      m.material.opacity=.68;
+      b.addScaledVector(lateral,Math.max(0,1-(end-depth)/convergence));
+      m.material.opacity=end>depth+.05?.68:0;
+      m.position.copy(a).lerp(b,.5);m.scale.set(.006,.006,a.distanceTo(b));m.lookAt(b);
+      ray.ray.at(end,b);
       if(hit||end>=s.surface.distance){
         shots.splice(i,1);s.tracer.left=.032;
         if(hit)settle(hit.apply());
         else{
           if(s.surface.water)splash(b.x,-1.18,b.z,1);
-          else if(s.surface.normal)strike(b,s.surface.normal);
+          else if(s.surface.normal)strike(b,s.surface.normal,s.surface.surface);
           settle(null);
         }
       }
@@ -63297,6 +63315,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     if (state !== 'playing' || cooldown > 0 || reloadRemaining > 0 || round.done) return;
     if (magazines[equipment] <= 0) { reload(); return; }
     const data = weaponData[equipment];
+    if(!weapons.canFire())return;
     if(equipment!==0)round.pistolOnly=false;
     --magazines[equipment];
     cooldown = data.interval;
@@ -63304,7 +63323,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     camera.updateWorldMatrix(true,false);
     raycaster.setFromCamera(center,camera);
     patrol.alertTeam(camera.position,39);
-    ballistics.fire(raycaster.ray,equipment);
+    ballistics.fire(raycaster.ray,equipment,weapons.muzzle());
     weapons.fire(); audio.fire(equipment);
     recoil = Math.min(.035,recoil + [.015,.011,.024][equipment]);
     roll = (Math.random()-.5)*.014;

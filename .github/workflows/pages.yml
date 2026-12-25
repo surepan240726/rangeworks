@@ -1,0 +1,37 @@
+name: RangeWorks static site
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build static directory
+        run: |
+          mkdir -p dist
+          cp index.html dist/index.html
+          cmp index.html dist/index.html
+          python3 -c "from pathlib import Path; s=Path('dist/index.html').read_text(); assert '<canvas' in s and 'RangeWorks' in s"
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: dist
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.RANGEWORKS_PAGES_ENABLED == 'true'
+    needs: package
+    runs-on: ubuntu-24.04
+    concurrency: rangeworks-pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Publish approved site
+        id: publish
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

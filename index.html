@@ -2586,6 +2586,26 @@ const sceneModule = (() => {
                     +.023*cos(2.*a+b)*vec2(.95,-.22)
                     +.053*cos(q.x*.73+t)*vec2(1,0)+.044*cos(q.y*1.1+q.x*.33-t*1.3)*vec2(.33,1.1);
           vec2 slope=grad+wave.yz*.59;
+          float churn=0.;
+          for(int i=0;i<16;i++){
+            vec4 hit=ripples[i];
+            if(hit.w<=0.)continue;
+            vec2 diff=q-hit.xy;
+            float scale=sqrt(hit.w),age=hit.z;
+            float front=(1.9+scale)*age/(1.+.65*age);
+            if(hit.w>4.)front=5.5*(1.-exp(-age*2.9));
+            if(dot(diff,diff)>(front+.6)*(front+.6))continue;
+            float r=length(diff);
+            float drift=noise(q*3.6+vec2(.31,-.25)*t)-.5;
+            float lag=front-r+drift*.12*scale;
+            float atten=exp(-age*1.82-r*.19)*smoothstep(-.16,.07,lag);
+            float train=atten*exp(-max(0.,lag)*2.8/scale);
+            float phase=lag*24./scale;
+            float crest=sin(phase)+.33*sin(phase*1.73+.55);
+            slope+=diff/max(.025,r)*crest*train*.62*scale;
+            float bubbles=exp(-r*r/(.026+.19*age*hit.w))*exp(-age*3.);
+            churn=max(churn,(train*smoothstep(.07,.93,crest)*.64+bubbles)*smoothstep(.22,.69,noise(q*28.+t*.45)+.27*drift));
+          }
           vec3 n=normalize(vec3(-slope.x,1.,-slope.y)),eye=normalize(cameraPosition-p);
           vec3 ray=reflect(-eye,n);
           float fres=.028+.91*pow(1.-clamp(dot(n,eye),0.,1.),4.7);
@@ -2619,6 +2639,7 @@ const sceneModule = (() => {
             float foam=(1.-smoothstep(.0,1.55,rim))*smoothstep(.47,.68,bubbles+.1*lacing+.22*exp(-5.*rim));
             col=mix(col,vec3(.76,.83,.81),.88*foam);
           }
+          col=mix(col,vec3(.67,.8,.79),min(.87,churn));
           return mix(col,vec3(.59,.69,.74),smoothstep(40.,150.,dist));
         }
         float waves(vec2 q){
@@ -2669,6 +2690,7 @@ const sceneModule = (() => {
           }
           gl_FragColor.rgb*=mix(vec3(1.),vec3(.22,.35,.46),climate.x)*(1.-.28*climate.y);
           // Use the displaced ocean's own coordinates so crests cannot clip the rings.
+          if(detail<.5){
           float foamAlpha=0.;
           float footprint=min(.12,length(fwidth(p.xz))*.55);
           for(int i=0;i<16;i++){
@@ -2694,6 +2716,7 @@ const sceneModule = (() => {
             }
           }
           gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.90,.99),min(.82,foamAlpha));
+          }
           #include <colorspace_fragment>
         }`
     });
@@ -3841,7 +3864,7 @@ const localeModule = (() => {
       title:'RangeWorks · 战术靶场', description:'RangeWorks 是一座程序化建模的 3D 靶场，支持键鼠和触屏游玩。',
       language:'语言', range:'靶场', modes:'训练模式', help:'操作指南', settings:'设置', mute:'静音', unmute:'开启声音', fullscreen:'全屏', exitFullscreen:'退出全屏', fullscreenUnsupported:'当前浏览器不支持全屏',
       viewport:'3D 靶场', canvas:'3D 射击区，点击进入训练', direction:'朝向', stats:'回合统计', score:'得分', accuracy:'命中率', timeLeft:'剩余时间', ammoLeft:'剩余弹数', reactionTargets:'反应靶', combo:'连击倍率',
-      moveStick:'移动摇杆', reload:'换弹', mapName:'小地图', quality:'画质',lowDetail:'低模',highDetail:'高画质 · 写实', crouch:'下蹲', sprint:'跑步', slide:'滑铲', runButton:'摇杆旁跑步键切换', howSlide:'跑步时下蹲，再按取消或跳起借势前冲', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
+      moveStick:'移动摇杆', reload:'换弹', mapName:'小地图', quality:'画质',lowDetail:'低模',highDetail:'写实', crouch:'下蹲', sprint:'跑步', slide:'滑铲', runButton:'摇杆旁跑步键切换', howSlide:'跑步时下蹲，再按取消或跳起借势前冲', jump:'跳跃', grenade:'投掷手雷', touchGrenade:'开镜键上方的手雷图标', aim:'开镜', fire:'开火', loadRange:'载入靶场', start:'开始训练', pause:'暂停训练', semi:'半自动', auto:'全自动', bolt:'栓动', reloading:'正在换弹', arsenal:'武器选择', switchWeapon:'切换武器',
       weapon0:'战术手枪', weapon1:'突击步枪', weapon2:'狙击步枪', move:'移动', shoot:'射击', leftClick:'左键射击', rightClick:'右键瞄准', alpine:'高山靶场', close:'关闭',
       modeFree:'自由训练', modePatrol:'撤离', elapsedLabel:'行动用时', patrolDesc:'不限时。击败分散巡逻的金标目标，收集 3 把密钥，从直升机或货轮撤离。', huntBot:'击败目标',searchArea:'搜寻密钥目标',spotted:'发现目标',neutralized:'击败',dmgHead:'头部',dmgBody:'躯干',dmgLimb:'四肢',dmgBlast:'爆炸', scanBots:'转身寻找目标', takeKey:'拾取密钥', evacuate:'直升机撤离', lifebuoy:'货轮救生圈', extracted:'撤离成功', failed:'撤离失败', keyLabel:'密钥', modeTimed:'限时挑战', modeReaction:'反应训练', freeDesc:'不限时，无限备弹，可挑战全部靶型。', timedDesc:'在 60 秒内连续命中，累积连击倍率。', reactionDesc:'击中 10 个随机亮起的靶标，记录反应时间。',
       chooseMode:'选择训练模式', rangeSettings:'靶场设置', volume:'音效音量', sensitivity:'视角灵敏度', done:'完成',
@@ -3854,14 +3877,14 @@ const localeModule = (() => {
       tabletTitle:"Training tablet",tabletHint:"Find Time Attack and Reaction on the tablet on the right-hand bench at the Zone A spawn.",
       termUse:"Use terminal",termOnline:"System online",termModule:"Graphics module detected",termTitle:"Developer terminal",termStandard:"Standard graphics",termExperimental:"Experimental graphics",termExit:"Exit terminal",termLoad:"Loading graphics module",termGranted:"Unlocked",
       navigation:'Main navigation', boardTime:'Time', desktopControls:'Keyboard and mouse', touchControls:'Touch controls',
-      title:'RangeWorks · Tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', quality:'Graphics',lowDetail:'Low poly',highDetail:'High · Realistic', crouch:'Crouch', sprint:'Sprint', slide:'Slide', runButton:'Tap run by the stick', howSlide:'Crouch while sprinting. Crouch again to cancel or jump to carry momentum.', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Extraction', elapsedLabel:'Time taken', patrolDesc:'No time limit. Collect 3 keys from marked patrols and escape by helicopter or cargo ship.', huntBot:'Defeat target',searchArea:'Find key carriers',spotted:'Target spotted',neutralized:'Eliminated',dmgHead:'Head',dmgBody:'Torso',dmgLimb:'Limb',dmgBlast:'Blast', scanBots:'Turn to locate target', takeKey:'Take key', evacuate:'Helicopter', lifebuoy:'Lifebuoy', extracted:'Extracted', failed:'Extraction failed', keyLabel:'Key', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Click right mouse button to toggle', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
+      title:'RangeWorks · Tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', quality:'Graphics',lowDetail:'Low poly',highDetail:'Realistic', crouch:'Crouch', sprint:'Sprint', slide:'Slide', runButton:'Tap run by the stick', howSlide:'Crouch while sprinting. Crouch again to cancel or jump to carry momentum.', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Extraction', elapsedLabel:'Time taken', patrolDesc:'No time limit. Collect 3 keys from marked patrols and escape by helicopter or cargo ship.', huntBot:'Defeat target',searchArea:'Find key carriers',spotted:'Target spotted',neutralized:'Eliminated',dmgHead:'Head',dmgBody:'Torso',dmgLimb:'Limb',dmgBlast:'Blast', scanBots:'Turn to locate target', takeKey:'Take key', evacuate:'Helicopter', lifebuoy:'Lifebuoy', extracted:'Extracted', failed:'Extraction failed', keyLabel:'Key', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Click right mouse button to toggle', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
     },
     ru: {
       doorOpen:"Открыть двери",doorClose:"Закрыть двери",
       tabletTitle:"Учебный планшет",tabletHint:"Режимы на время и на реакцию доступны на планшете на столе справа от точки старта в зоне A.",
       termUse:"Использовать терминал",termOnline:"Система в сети",termModule:"Графический модуль найден",termTitle:"Терминал разработчика",termStandard:"Обычная графика",termExperimental:"Экспериментальная графика",termExit:"Выйти",termLoad:"Загрузка графического модуля",termGranted:"Разблокировано",
       navigation:'Главное меню', boardTime:'Время', desktopControls:'Клавиатура и мышь', touchControls:'Сенсорное управление',
-      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', quality:'Графика',lowDetail:'Низкополигональная',highDetail:'Высокая', crouch:'Присесть', sprint:'Бег', slide:'Подкат', runButton:'Кнопка у джойстика', howSlide:'Присесть на бегу. Ещё раз — отмена, прыжок — рывок по инерции.', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', elapsedLabel:'Время операции', patrolDesc:'Без ограничения времени. Соберите 3 ключа у отмеченных целей и эвакуируйтесь на вертолёте или грузовом судне.', huntBot:'Устранить цель',searchArea:'Найдите цели',spotted:'Цель видна',neutralized:'Устранено',dmgHead:'Голова',dmgBody:'Корпус',dmgLimb:'Конечности',dmgBlast:'Взрыв', scanBots:'Осмотритесь', takeKey:'Взять ключ', evacuate:'Вертолёт', lifebuoy:'Спаскруг', extracted:'Успех', failed:'Неудача', keyLabel:'Ключ', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Нажмите ПКМ для переключения', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
+      title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', quality:'Графика',lowDetail:'Низкополигональная',highDetail:'Реалистичная', crouch:'Присесть', sprint:'Бег', slide:'Подкат', runButton:'Кнопка у джойстика', howSlide:'Присесть на бегу. Ещё раз — отмена, прыжок — рывок по инерции.', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', elapsedLabel:'Время операции', patrolDesc:'Без ограничения времени. Соберите 3 ключа у отмеченных целей и эвакуируйтесь на вертолёте или грузовом судне.', huntBot:'Устранить цель',searchArea:'Найдите цели',spotted:'Цель видна',neutralized:'Устранено',dmgHead:'Голова',dmgBody:'Корпус',dmgLimb:'Конечности',dmgBlast:'Взрыв', scanBots:'Осмотритесь', takeKey:'Взять ключ', evacuate:'Вертолёт', lifebuoy:'Спаскруг', extracted:'Успех', failed:'Неудача', keyLabel:'Ключ', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Нажмите ПКМ для переключения', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
     }
   };
   const groups = {
@@ -7351,7 +7374,7 @@ function createPatrol(T,scene,range,camera){
 let graphicsHigh=false;
 let splash=()=>{},wetData;
 const seaRings=new Float32Array(16*4);
-let nextRipple=0;
+let nextRipple=0,nextWet=0;const wetRings=new Float32Array(8*4);
 function puddle(x,z){
   if(halls.some(([a,b])=>Math.abs(x-a)<5.12&&Math.abs(z-b)<5.91))return false;
   if(inSea(x,z)||z< -49||baseHeight(x,z)<0)return false;
@@ -7383,18 +7406,45 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
     }
     const m=v.obj;m.visible=true;m.position.copy(p);m.rotation.set(0,0,0);
     m.quaternion.identity();m.material.color.setHex(color);m.material.opacity=1;
-    v.life=v.left=life;v.vel.set(0,0,0);return v;
+    v.life=v.left=life;v.spray=false;v.vel.set(0,0,0);return v;
   }
+  const sheet=document.createElement('canvas');sheet.width=sheet.height=96;
+  const g=sheet.getContext('2d'),img=g.createImageData(96,96);
+  for(let i=0;i<96*96;i++){
+    const x=(i%96-48)/48,y=(Math.floor(i/96)-48)/48;
+    const edge=Math.max(0,1-x*x-y*y);
+    img.data.set([255,255,255,255*edge*edge*(.22+.78*Math.random())],i*4);
+  }
+  g.putImageData(img,0,0);
+  const sprayTex=new T.CanvasTexture(sheet);shapes.mist=new T.PlaneGeometry(1,1);
   splash=(x,y,z,power)=>{
     const sea=y<-.5,scale=power*(sea?1:.55),p=new T.Vector3(x,y+(sea?.05:.022),z);
     if(sea){
       const i=nextRipple;
       nextRipple=(i+4)%seaRings.length;
       seaRings[i]=x;seaRings[i+1]=z;seaRings[i+2]=0;seaRings[i+3]=power;
+    }else if(graphicsHigh){
+      wetRings.set([x,z,0,scale],nextWet);
+      nextWet=(nextWet+4)%wetRings.length;
     }else for(let i=0;i<2;i++){
       const v=item('ring',.55+scale*.17+i*.24,p,0xbcebf9);
       v.obj.rotation.x=-Math.PI/2;v.size=(.65+scale*.64)*(1-i*.24);
       v.obj.scale.setScalar(.09);
+    }
+    if(graphicsHigh){
+      if(sea){
+        const t=range.lightRig.seaShader.uniforms.clock.value;
+        const a=x*.39+z*.23-.94*t,b=x*.17-z*.68-1.17*t;
+        p.y+=.073*Math.sin(x*.73+t)+.044*Math.sin(z*1.1+x*.33-t*1.3)+.102*Math.sin(a)+.06*Math.sin(b)+.023*Math.sin(2*a+b);
+      }
+      const lift=Math.sqrt(scale),blast=power>4&&sea,volume=blast?3.6:sea?1:.47;
+      for(let i=0;i<(blast?15:power<1?2:6);i++){
+        const a=i*2.4,spread=(i%3)*.45*lift;
+        const v=item('mist',(blast?.92:.29)+Math.random()*.18,p,0xd3e6e9);
+        v.obj.material.map=sprayTex;
+        v.vel.set(Math.cos(a)*spread,volume*(.75+Math.random()*1.45),Math.sin(a)*spread);
+        v.size=volume*(.25+Math.random()*.4);v.obj.scale.setScalar(.001);
+      }
     }
     for(let i=0;i<Math.ceil((graphicsHigh?21:13)*power);i++){
       const a=i*2.4,d=(.3+Math.random()*1.65)*Math.sqrt(scale);
@@ -7403,7 +7453,13 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
       const r=(.012+Math.random()*.034)*scale*(graphicsHigh?.55:1);
       v.obj.scale.set(r,r*(1+Math.random()*3.4),r);
       v.obj.quaternion.setFromUnitVectors(up,v.vel.clone().normalize());
-      v.base=y;
+      v.spray=graphicsHigh;
+      if(v.spray){
+        v.vel.y*=sea?(power<1?.58:1.26):.64;
+        v.obj.scale.multiplyScalar(.58/Math.sqrt(Math.max(1,scale)));
+        v.obj.material.color.setHex(i%2?0xe5f0f2:0xb0cbd2);
+      }
+      v.base=graphicsHigh?p.y-.035:y;
     }
   };
   function strike(p,n,surface){
@@ -7438,6 +7494,7 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
   }
   function update(dt){
     pools.visible=!graphicsHigh;
+    for(let i=3;i<wetRings.length;i+=4)if(wetRings[i]&&(wetRings[i-1]+=dt)>.85)wetRings[i]=0;
     for(let i=3;i<seaRings.length;i+=4){
       if(seaRings[i] && (seaRings[i-1]+=dt)>.79+.17*seaRings[i])seaRings[i]=0;
     }
@@ -7445,10 +7502,17 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
       const m=v.obj;if(!m.visible)continue;
       v.left-=dt;if(v.left<=0){m.visible=false;continue}
       const f=v.left/v.life;
-      if(v.type==='drop'){
+      if(v.type==='mist'){
+        m.position.addScaledVector(v.vel,dt);v.vel.multiplyScalar(Math.exp(-dt*2.6));
+        m.quaternion.copy(camera.quaternion);
+        const size=v.size*(.35+2.1*(1-f));
+        m.scale.set(size,size*(1+1.7*f),1);
+        m.material.opacity=.53*f*f;
+      }else if(v.type==='drop'){
+        if(v.spray){m.quaternion.setFromUnitVectors(up,tmp.copy(v.vel).normalize());m.position.y+=8*dt*dt;}
         v.vel.y-=16*dt;m.position.addScaledVector(v.vel,dt);
         if(m.position.y<v.base&&v.vel.y<0)m.visible=false;
-        m.material.opacity=Math.min(.88,f*2);
+        m.material.opacity=Math.min(v.spray?.64:.88,f*2);
       }else if(v.type==='ring'){m.scale.setScalar(v.size*(1-f*f));m.material.opacity=.68*f}
       else if(v.type==='mark')m.material.opacity=Math.min(.89,f*5);
     }
@@ -7482,7 +7546,7 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
     }
   }
   function reset(){
-    seaRings.fill(0);shots.length=0;
+    wetRings.fill(0);seaRings.fill(0);shots.length=0;
     // Shared geometry persists. Release excess pooled materials after heavy rounds.
     const kept={};
     for(let i=cache.length-1;i>=0;i--){
@@ -7776,13 +7840,13 @@ function createDetail(T,renderer,scene,camera,range){
       finally{camera.visible=true;renderer.shadowMap.autoUpdate=auto;renderer.setRenderTarget(null)}
     }
     const quad=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
-    const uniforms={climate,solar,pools:{value:pool.texture},grime:{value:grain},frame:{value:rt.texture},depth:{value:rt.depthTexture},shadowTex:{value:null},shadowMatrix:{value:sun.shadow.matrix},
+    const uniforms={wetRings:{value:wetRings},climate,solar,pools:{value:pool.texture},grime:{value:grain},frame:{value:rt.texture},depth:{value:rt.depthTexture},shadowTex:{value:null},shadowMatrix:{value:sun.shadow.matrix},
       viewWorld:{value:camera.matrixWorld},invProj:{value:camera.projectionMatrixInverse},px:{value:new T.Vector2()}};
     const composite=new T.ShaderMaterial({uniforms,depthWrite:false,depthTest:false,
       vertexShader:`varying vec2 tex; void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader:`
       #include <packing>
-      uniform sampler2D frame,depth,shadowTex,pools,grime;uniform vec3 climate,solar;
+      uniform vec4 wetRings[8];uniform sampler2D frame,depth,shadowTex,pools,grime;uniform vec3 climate,solar;
       uniform mat4 shadowMatrix,viewWorld,invProj;
       uniform vec2 px; varying vec2 tex;
       float eyeZ(vec2 uv){return -perspectiveDepthToViewZ(texture2D(depth,uv).x,.035,430.);}
@@ -7809,6 +7873,13 @@ function createDetail(T,renderer,scene,camera,range){
           float wet=smoothstep(.49,.56,coverage+.08*climate.y);
           float rough=texture2D(grime,st*.33).b;
           vec2 uv=vec2(1.-tex.x,tex.y)+(vec2(rough,texture2D(grime,st*.41).g)-.5)*vec2(.012,.047)*(1.1-.87*wet);
+          for(int i=0;i<8;i++){
+            vec4 hit=wetRings[i];if(hit.w<=0.)continue;
+            vec2 d=st-hit.xy;float r=length(d);
+            float lag=hit.z*(1.5+hit.w*.48)-r;
+            float ripple=sin(lag*33.)*smoothstep(-.08,.09,lag)*exp(-max(0.,lag)*5.)*(1.-hit.z/.85);
+            uv+=d/max(.025,r)*ripple*.058*wet;
+          }
           vec3 refl=texture2D(pools,uv).rgb*.5;
           for(int j=0;j<6;j++){
             float u=float(j)*1.047;

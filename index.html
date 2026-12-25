@@ -436,17 +436,22 @@ body.crash[data-state=playing] #survival{display:flex!important;align-items:cent
 #vitals i{display:block;height:3px;margin-top:3px;background:currentColor;transform-origin:left}
 #dispatch{position:absolute;bottom:22%;left:50%;max-width:55%;transform:translateX(-50%);pointer-events:none;z-index:4;background:#122025e3;color:#ffdc90;text-align:center;font-size:clamp(11px,1.45vw,15px);border-left:3px solid;padding:6px 10px}
 body:not([data-state=playing]) #dispatch,body:not([data-state=playing]) #damageMask{display:none}
+body{grid-template-rows:minmax(0,1fr)}
+#gear{position:absolute;right:max(10px,env(safe-area-inset-right));top:8px;z-index:6;width:36px;height:36px;background:#13221f73;border-radius:50%;touch-action:none}
+body .score-hud{right:56px;pointer-events:none}
+@media(max-width:530px){body .score-hud{top:50px;right:9px}}
+#layout-editor{background:#101a19f5}
+#layout-editor header{height:76px;flex-wrap:wrap;align-content:center}
+#layout-editor label{display:flex;align-items:center;justify-content:center;width:100%;gap:9px;font-size:13px;color:#ffe3a2}
+#layout-editor input{width:36%;accent-color:#edba57;touch-action:none}
+#layout-editor .layout-tip{top:auto;bottom:4px;font-size:11px}
+#layout-editor .drag-surface{transform-origin:0 0;outline:1px solid #ffffff60;background-color:#14211f99}
+#layout-editor .drag-surface button.chosen{outline:3px solid #ffcb71;background:#916221}
 </style>
 </head>
 <body data-state="ready" style="visibility:hidden">
-  <header class="topbar">
-    <div class="brand" aria-label="RangeWorks"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span><span>RANGE<span class="word-tail">WORKS</span></span></div>
-    <div class="utilities">
-      <button class="icon-btn" data-open="settings" aria-label="Settings" title="Settings"><span data-icon="settings"></span></button>
-    </div>
-  </header>
-
   <main class="viewport" id="viewport" aria-label="3D range">
+    <button id="gear" class="icon-btn" data-open="settings" aria-label="Settings" title="Settings"><span data-icon="settings"></span></button>
     <canvas id="world" tabindex="0" aria-label="3D shooting area, Activate to train"></canvas>
     <div id="survival"><i>↑</i><b></b></div>
     <div class="screen-shade"></div>
@@ -942,6 +947,8 @@ const rescueBuoy={x:277.2,z:-13,y:-1.18};
 const helipad={x:66,z:-13,y:5.88,r:3.65};
 const patrolBlocks=[[45,-37],[64,-37],[45,-13],[64,-13],[83,-13],[45,11],[64,11],[83,11],[101,-37],[101,-13],[101,11],[119,-37],[119,11],[141,11]];
 // scene.js
+const halls=[[101,-37],[141,11],[164,-36],[201,12],[240,-37]];
+const hallMask=p=>'('+halls.map(([x,z])=>'all(lessThan(abs('+p+'.xz-vec2('+x+'.,'+z+'.)),vec2(5.12,5.91)))').join('||')+')';
 const sceneModule = (() => {
   const { createRangeCollision } = collisionModule;
 
@@ -1901,6 +1908,7 @@ const sceneModule = (() => {
       crate(x-1,0,z+1.94,1.2,a);
     }
     // East freight circuit. Each bay leaves clear lanes on all four sides.
+    const lampGeo=new THREE.BoxGeometry(.41,.09,2.4),lampMat=new THREE.MeshBasicMaterial({color:0xffedd3});
     function hall(x,z,id,trim){
       const siding='#466175';
       for(const side of [-1,1]){
@@ -1919,8 +1927,13 @@ const sceneModule = (() => {
           box(x+side*5,1.9,z+k*4.4,.23,3.8,2.8,siding);
           for(let j=0;j<4;j++)box(x+side*5, .44+j*.87,z+k*2.93,.33,.39,.22,warning);
         }
-        box(x+side*2.83,6.09,z,5.15,.24,12.1,steel);
-        box(x+side*2.64,5.72,z,.17,.18,11,'#e8efe2');
+        box(x+side*2.7,6.09,z,5.4,.24,12.1,steel);
+        for(const dz of [-2.8,2.8]){
+          const lx=x+side*2.5;
+          box(lx,5.87,z+dz,.54,.18,2.55,steel);
+          const strip=new THREE.Mesh(lampGeo,lampMat);
+          strip.position.set(lx,5.745,z+dz);scene.add(strip);
+        }
         // High-bay pallet storage fills the corners while keeping both aisles clear.
         const rx=x+side*3.64,rz=z+side*4;
         for(const a of [-1,1])for(const b of [-1,1])
@@ -3568,7 +3581,7 @@ const sceneModule = (() => {
     return {
       releaseMirror(){mirror.dispose()},isolate,updateBoard,reflectSea,portQuality,selectWorld,rescue,arrival:rescue.arrival,stepDoors,nearDoor,resetDoors,closeFreight,
       movePlayer: collision.move,
-      lightRig:{sky,sunlight,hemi,seaShader},
+      lightRig:{sky,sunlight,hemi,seaShader,lampMat},
       solids:collision.shapes,blocked:collision.blocked,
       trace(ray,distance){
         const hit=collision.trace(ray,distance);
@@ -3873,9 +3886,9 @@ const localeModule = (() => {
       ru:['Зачистка','Устраните всех врагов. Стрелка указывает примерное направление. Без эвакуации и таймера.','Осталось','Зачистка завершена','Устранено']
     },
     touchLayout: {
-      'zh-CN':['自定义触控布局','拖动按键 · 横竖屏分别保存','恢复默认','取消','保存','按键重叠，请移开'],
-      en:['Touch layout','Drag controls · Each orientation saves separately','Reset','Cancel','Save','Move overlapping controls apart'],
-      ru:['Сенсорные кнопки','Перетащите кнопки · Для каждой ориентации своя схема','Сброс','Отмена','Сохранить','Раздвиньте кнопки']
+      'zh-CN':['自定义触控布局','选中后调大小，拖动改位置 · 横竖屏分别保存','恢复默认','取消','保存','按键重叠，请移开'],
+      en:['Touch layout','Drag or select to resize · Saved per orientation','Reset','Cancel','Save','Move overlapping controls apart'],
+      ru:['Сенсорные кнопки','Выберите размер или перетащите · По ориентации','Сброс','Отмена','Сохранить','Раздвиньте кнопки']
     },
     mapRegions: {
       'zh-CN':['靶场','货场','海港'],
@@ -5743,7 +5756,7 @@ const controlsModule = (() => {
       const length = Math.max(1, Math.hypot(dx, dy));
       stick.x = dx / length;
       stick.y = dy / length;
-      if (knob) knob.style.translate = `${stick.x * stick.radius}px ${stick.y * stick.radius}px`;
+      if (knob) knob.style.translate = `${stick.x * stick.radius / (Number(joystick.style.scale)||1)}px ${stick.y * stick.radius / (Number(joystick.style.scale)||1)}px`;
     }
     joystick?.addEventListener('pointerdown', event => {
       if (!enabled || stick.pointer !== null) return;
@@ -6081,28 +6094,32 @@ const uiModule = (() => {
   const touchEditor=(()=>{
     const words=()=>localeModule.group('touchLayout');
     const host=document.getElementById('touch-controls'),viewport=document.getElementById('viewport');
-    const controls=[...host.children],dialog=document.createElement('dialog');
+    const controls=[...host.children,document.getElementById('gear')],dialog=document.createElement('dialog');
     dialog.id='layout-editor';document.body.append(dialog);
     const landscape=matchMedia('(orientation:landscape)');
     const storageId=()=> 'range-control-layout-v1-'+(landscape.matches?'wide':'tall');
     function load(){
       try{return JSON.parse(localStorage.getItem(storageId()))||{}}catch{return {}}
     }
-    let draft={},activeOrientation='';
+    let draft={},activeOrientation='',chosen='touch-fire',slider,output;
     function apply(values){
       for(const button of controls){
         const pt=values[button.id];
-        if(!Array.isArray(pt)||pt.length!==2||!pt.every(n=>Number.isFinite(n)&&n>=0&&n<=1)){
+        const scale=Array.isArray(pt)&&Number.isFinite(pt[2])?Math.max(.5,Math.min(1.8,pt[2])):1;
+        button.style.scale=scale;
+        button.style.transformOrigin='0 0';
+        if(!Array.isArray(pt)||![pt[0],pt[1]].every(n=>Number.isFinite(n)&&n>=0&&n<=1)){
           button.style.removeProperty('left');button.style.removeProperty('top');continue;
         }
         const css=getComputedStyle(button);
-        button.style.left='calc('+pt[0]*100+'% - '+parseFloat(css.width)*pt[0]+'px)';
-        button.style.top='calc('+pt[1]*100+'% - '+parseFloat(css.height)*pt[1]+'px)';
+        button.style.left='calc('+pt[0]*100+'% - '+parseFloat(css.width)*scale*pt[0]+'px)';
+        button.style.top='calc('+pt[1]*100+'% - '+parseFloat(css.height)*scale*pt[1]+'px)';
       }
     }
     function paint(){
       const surface=dialog.querySelector('.drag-surface'),rect=viewport.getBoundingClientRect();
-      Object.assign(surface.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
+      const zoom=Math.min(1,(dialog.clientHeight-102)/rect.height,(dialog.clientWidth-8)/rect.width);
+      Object.assign(surface.style,{left:(dialog.clientWidth-rect.width*zoom)/2+'px',top:'78px',width:rect.width+'px',height:rect.height+'px',transform:'scale('+zoom+')'});
       surface.replaceChildren();
       apply(draft);
       host.style.display='block';host.style.visibility='hidden';
@@ -6114,20 +6131,36 @@ const uiModule = (() => {
         const {width:w,height:h,left,top}=src.getBoundingClientRect();
         Object.assign(button.style,{width:w+'px',height:h+'px',left:left-rect.left+'px',top:top-rect.top+'px'});
         surface.append(button);
+        function select(){
+          chosen=src.id;
+          surface.querySelector('.chosen')?.classList.remove('chosen');
+          button.classList.add('chosen');
+          slider.value=Math.round(Number(src.style.scale)*100);
+          output.textContent=src.getAttribute('aria-label')+' '+slider.value+'%';
+          slider.oninput=()=>{
+            const f=Number(slider.value)/100,ratio=f/Number(src.style.scale);
+            const W=w*ratio,H=h*ratio;
+            const rel=(v,total)=>Math.min(1,Math.max(0,v/Math.max(1,total)));
+            draft[chosen]=[rel(button.offsetLeft+(w-W)/2,rect.width-W),rel(button.offsetTop+(h-H)/2,rect.height-H),f];
+            paint();
+          };
+        }
+        if(src.id===chosen)select();
+        button.onfocus=select;
         src.style.removeProperty('display');
         const maxX=rect.width-w,maxY=rect.height-h;
         function move(x,y){
           x=Math.min(maxX,Math.max(0,x));y=Math.min(maxY,Math.max(0,y));
           button.style.left=x+'px';button.style.top=y+'px';
-          draft[src.id]=[maxX>0?x/maxX:0,maxY>0?y/maxY:0];
+          draft[src.id]=[maxX>0?x/maxX:0,maxY>0?y/maxY:0,Number(src.style.scale)];
           dialog.querySelector('.layout-tip').textContent=words()[1];
         }
         let ox,oy;
         button.onpointerdown=e=>{
           button.setPointerCapture(e.pointerId);
-          ox=e.clientX-button.offsetLeft;oy=e.clientY-button.offsetTop;
+          select();ox=e.clientX/zoom-button.offsetLeft;oy=e.clientY/zoom-button.offsetTop;
         };
-        button.onpointermove=e=>{if(button.hasPointerCapture(e.pointerId))move(e.clientX-ox,e.clientY-oy)};
+        button.onpointermove=e=>{if(button.hasPointerCapture(e.pointerId))move(e.clientX/zoom-ox,e.clientY/zoom-oy)};
         button.onkeydown=e=>{
           const d={ArrowLeft:[-4,0],ArrowRight:[4,0],ArrowUp:[0,-4],ArrowDown:[0,4]}[e.key];
           if(d){e.preventDefault();move(button.offsetLeft+d[0],button.offsetTop+d[1])}
@@ -6143,6 +6176,11 @@ const uiModule = (() => {
       const makeBtn=(cls,label)=>{const b=document.createElement('button');b.className=cls;b.textContent=label;return b};
       const reset=makeBtn('secondary',t[2]),cancel=makeBtn('secondary',t[3]),save=makeBtn('primary',t[4]);
       header.append(reset,cancel,save);
+      const label=document.createElement('label');
+      output=document.createElement('span');
+      slider=document.createElement('input');
+      Object.assign(slider,{type:'range',min:50,max:180,step:5});
+      label.append(output,slider);header.append(label);
       const surface=document.createElement('div');surface.className='drag-surface';
       const tip=document.createElement('div');tip.className='layout-tip';tip.textContent=t[1];
       dialog.replaceChildren(header,surface,tip);
@@ -7315,6 +7353,7 @@ let splash=()=>{},wetData;
 const seaRings=new Float32Array(16*4);
 let nextRipple=0;
 function puddle(x,z){
+  if(halls.some(([a,b])=>Math.abs(x-a)<5.12&&Math.abs(z-b)<5.91))return false;
   if(inSea(x,z)||z< -49||baseHeight(x,z)<0)return false;
   if(!graphicsHigh)return lowPools.some(([a,b,w,h])=>((x-a)/w)**2+((z-b)/h)**2<1);
   if(!wetData)return false;
@@ -7578,7 +7617,7 @@ function createDetail(T,renderer,scene,camera,range){
         float tip=mod(float(gl_VertexID),2.);
         vec3 world=local+cameraPosition+speed*tip*.025;
         fade=(.1+.28*tip)*smoothstep(.7,2.2,length(local))*(1.-smoothstep(8.,14.,length(local)));
-        if(world.y< -1.2)fade=0.;
+        if(world.y< -1.2||(world.y<6.1&&${hallMask("world")}))fade=0.;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
     fragmentShader:`uniform vec3 climate; varying float fade;
@@ -7597,6 +7636,7 @@ function createDetail(T,renderer,scene,camera,range){
     const sunset=1-T.MathUtils.smoothstep(Math.abs(altitude-.12),.01,.49);
     const rain=T.MathUtils.smoothstep(Math.sin(seconds*.055-.95)+.22*Math.sin(seconds*.178),.1,.98);
     climate.value.set(night,rain,seconds);
+    range.lightRig.lampMat.color.setHex(0xffedd3).multiplyScalar(.23+night*1.36+rain*.32);
     if(seconds>=coverTime){
       covered=range.blocked(upRay,17);coverTime=seconds+.16;
     }
@@ -7763,7 +7803,7 @@ function createDetail(T,renderer,scene,camera,range){
         vec4 v=invProj*vec4(tex*2.-1.,1.,1.);
         vec3 dir=mat3(viewWorld)*normalize(v.xyz);
         vec3 world=viewWorld[3].xyz+dir*z*length(v.xyz)/abs(v.z);
-        if(abs(world.y)<.048&&z>1.&&world.x<256.2&&(world.x<240.||abs(world.z+13.)>=7.)&&world.z>=-49.&&viewWorld[3].y>0.){
+        if(abs(world.y)<.048&&!${hallMask("world")}&&z>1.&&world.x<256.2&&(world.x<240.||abs(world.z+13.)>=7.)&&world.z>=-49.&&viewWorld[3].y>0.){
           vec2 st=world.xz;
           float coverage=texture2D(grime,st*.041).r*.64+texture2D(grime,st*.155).r*.26+texture2D(grime,st*.7).r*.1;
           float wet=smoothstep(.49,.56,coverage+.08*climate.y);
@@ -7785,6 +7825,7 @@ function createDetail(T,renderer,scene,camera,range){
         for(int i=0;i<14;i++){
           vec3 q=start+delta*((float(i)+jitter)/14.);
           vec3 sampleWorld=viewWorld[3].xyz+dir*len*((float(i)+jitter)/14.);
+          if(sampleWorld.y<6.&&sampleWorld.y>-.12&&${hallMask("sampleWorld")})continue;
           if(sampleWorld.y<0.&&sampleWorld.x>59.7&&sampleWorld.x<106.&&sampleWorld.z< -21.1&&sampleWorld.z> -44.)continue;
           if(all(greaterThan(q,vec3(0.)))&&all(lessThan(q,vec3(1.))))
             lit+=step(q.z-.001,unpackRGBAToDepth(texture2D(shadowTex,q.xy)));
@@ -8845,6 +8886,16 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       `getDirectionalLightInfo( directionalLight, directLight );
       {
         vec3 wp=cameraPosition+geometryPosition*mat3(viewMatrix);
+        if(wp.y<5.98 && wp.y>-.12 && ${hallMask("wp")}){
+          vec2 localHall=wp.xz-(${halls.map(([x,z])=>'abs(wp.x-'+x+'.)<5.13?vec2('+x+'.,'+z+'.):').join('')}vec2(0.));
+          vec2 d=abs(localHall);
+          float entry=max(smoothstep(3.4,5.1,d.x)*(1.-smoothstep(2.4,3.,d.y)),smoothstep(4.3,5.9,d.y)*(1.-smoothstep(1.7,2.2,d.x)));
+          float lampPower=1.-smoothstep(.35,1.03,directLight.color.g);
+          directLight.color*=entry*(1.-smoothstep(2.8,3.8,wp.y))*.56;
+          vec3 lamp=vec3(sign(localHall.x)*2.5-localHall.x,5.72-wp.y,sign(localHall.y)*2.8-localHall.y);
+          float facing=.24+.76*max(0.,dot(geometryNormal,mat3(viewMatrix)*normalize(lamp+vec3(0.,.001,0.))));
+          reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.,.88,.7)*facing*(.20+.81*lampPower)/(1.+.046*dot(lamp,lamp));
+        }
         if(wp.y<-.04 && wp.x>59.7 && wp.x<106. && wp.z< -21.1 && wp.z> -44.){
           float daylight=(1.-smoothstep(1.1,1.56,abs(wp.z+25.)))*smoothstep(6.7,9.5,abs(wp.x-90.28));
           directLight.color*=daylight;
@@ -8855,6 +8906,9 @@ function createGrenade(T, scene, onBurst, sphereContact) {
           reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.58,.82,.93)*pool/(1.+.18*dot(ceiling,ceiling));
         }
       }`);
+    THREE.ShaderChunk.lights_fragment_begin=THREE.ShaderChunk.lights_fragment_begin.replace(
+      'irradiance += getHemisphereLightIrradiance',`vec3 hallPos=cameraPosition+geometryPosition*mat3(viewMatrix);
+      irradiance += ((hallPos.y<5.98&&hallPos.y>-.12&&${hallMask("hallPos")})?.65:1.)*getHemisphereLightIrradiance`);
     range = createRange(THREE,scene);
     crashMovie=makeCrash(THREE,scene,audio);
     grenade = createGrenade(THREE,scene,(origin,radius)=>{

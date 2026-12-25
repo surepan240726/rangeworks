@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1b211f">
   <meta name="description" content="RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.">
+  <script type="application/json" id="rw-release">{"version":"1.2.0","zh-CN":"优化沙地和道路交界，新增设置内检查更新。","en":"Blended terrain edges and manual update checks in Settings.","ru":"Плавные переходы грунта и проверка обновлений в настройках."}</script>
   <title>RangeWorks · Tactical range</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23202623'/%3E%3Cpath d='m11 47 12-30h10L21 47zm16 0 12-30h10L37 47z' fill='%23eab655'/%3E%3C/svg%3E">
   <style>
@@ -447,6 +448,11 @@ body .score-hud{right:56px;pointer-events:none}
 #layout-editor .layout-tip{top:auto;bottom:4px;font-size:11px}
 #layout-editor .drag-surface{transform-origin:0 0;outline:1px solid #ffffff60;background-color:#14211f99}
 #layout-editor .drag-surface button.chosen{outline:3px solid #ffcb71;background:#916221}
+#modal .updates{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:8px 0;font-size:13px;color:#e7e7d9}
+#modal .updates button{font-size:13px;padding:7px 10px;min-height:32px}
+#modal .updates output:not(:empty){flex:1 0 100%;color:#efc884;line-height:1.55}
+#modal .updates output:empty{display:none}
+#modal .updates .primary{margin:4px 0 4px 8px}
 </style>
 </head>
 <body data-state="ready" style="visibility:hidden">
@@ -1179,7 +1185,67 @@ const sceneModule = (() => {
         const n=between(.5,2.8);g.fillRect(between(0,c.width),between(0,c.height),n,Math.max(1,n*.5));
       }
     },true);
-    const floor=new THREE.Mesh(new THREE.PlaneGeometry(70,81),new THREE.MeshLambertMaterial({map:groundTexture}));
+    // Shared coordinates keep the grain and the edge mask continuous across slab boundaries.
+    groundTexture.wrapS=groundTexture.wrapT=THREE.RepeatWrapping;
+    const groundRain={value:0};
+    function gradeGround(mat,asphalt){
+      const high=!!asphalt;
+      mat.customProgramCacheKey=()=>high?'terrain-scans':'terrain-facets';
+      mat.onBeforeCompile=shader=>{
+        shader.uniforms.groundRain=groundRain;
+        if(high){
+          shader.uniforms.roadColor={value:asphalt[0]};
+          shader.uniforms.roadNormal={value:asphalt[1]};
+        }
+        shader.vertexShader='varying vec2 groundXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\ngroundXZ=(modelMatrix*vec4(position,1.)).xz;');
+        shader.fragmentShader=`
+          varying vec2 groundXZ;
+          uniform float groundRain;
+          ${high?'uniform sampler2D roadColor,roadNormal;':''}
+          float gritHash(vec2 p){
+            vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));
+            a+=dot(a,a.yzx+19.19);return fract((a.x+a.y)*a.z);
+          }
+          float gritNoise(vec2 p){
+            vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+            return mix(mix(gritHash(i),gritHash(i+vec2(1,0)),f.x),
+                       mix(gritHash(i+vec2(0,1)),gritHash(i+1.),f.x),f.y);
+          }
+        `+shader.fragmentShader.replace('#include <map_fragment>',`
+          vec2 g=groundXZ;
+          float grain=gritNoise(g*1.7);
+          float offset=(gritNoise(g*.37)-.5)*2.3+(grain-.5)*.87;
+          ${high?'offset+=(gritNoise(g*8.)-.5)*.34;':`
+            vec2 cell=g*vec2(2.3,2.9);
+            offset+=(gritHash(floor(cell)+step(1.,fract(cell.x)+fract(cell.y))*.5)-.5)*.65;`}
+          float side=g.x+offset;
+          float north=max(-51.-g.y,g.y-25.)+offset;
+          float toRoad=smoothstep(33.45,36.55,side);
+          float apron=smoothstep(-1.6,1.6,north);
+          float soil=smoothstep(-1.7,1.7,max(-35.-g.x,g.y-25.5)+offset);
+          float port=smoothstep(151.1,154.5,side);
+          vec3 earth=mix(vec3(1.),vec3(.747,.647,.461),soil);
+          vec3 road=mix(vec3(.597,.738,1.),vec3(.93,.578,.45),port);
+          road=mix(road,vec3(.409,.468,.491),apron);
+          ${high?`
+            vec4 sandSample=texture2D(map,vMapUv);
+            vec4 roadSample=texture2D(roadColor,vMapUv);
+            diffuseColor*=mix(sandSample*vec4(earth,1.),roadSample*vec4(mix(vec3(1.),vec3(1.09,.962,.87),port),1.),toRoad);
+          `:`
+            diffuseColor*=texture2D(map,g*vec2(1.,-1.)/68.);
+            diffuseColor.rgb*=mix(earth,road,toRoad);
+          `}
+          diffuseColor.rgb*=1.-groundRain*(.09+.19*grain+.12*(1.-toRoad));
+        `);
+        if(high)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',
+          THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )',
+          'mix(texture2D(normalMap,vNormalMapUv),texture2D(roadNormal,vNormalMapUv),toRoad)'));
+      };
+      return mat;
+    }
+    const groundMat=gradeGround(new THREE.MeshLambertMaterial({map:groundTexture}));
+    const floor=new THREE.Mesh(new THREE.PlaneGeometry(70,81),groundMat);
     floor.rotation.x=-halfPi; floor.position.set(0,-.018,-15);floor.receiveShadow=true;root.add(floor);floor.userData.paving='gravelly_sand';lowWorld.push(floor);
 
     const padTexture=painted(1024,512,(g,c)=>{
@@ -1493,9 +1559,9 @@ const sceneModule = (() => {
     }
     // Surface strips leave two real stair openings above the service gallery.
     function pavement(x0,x1,z0,z1,tint){
-      const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),new THREE.MeshLambertMaterial({map:groundTexture,color:tint}));
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),groundMat);
       m.rotation.x=-halfPi;m.position.set((x0+x1)/2,-.018,(z0+z1)/2);
-      m.receiveShadow=true;root.add(m);m.userData.paving='asphalt_02';lowWorld.push(m);
+      m.receiveShadow=true;root.add(m);m.userData.paving='gravelly_sand';lowWorld.push(m);
     }
     for(const [lo,hi,left,right,tint] of [[35,92.8,75,82.56,0xcbdfff],[92.8,133,98,105.56,0xcbdfff]]){
       pavement(lo,hi,-51,-26.2,tint);pavement(lo,hi,-23.8,25,tint);
@@ -3558,6 +3624,7 @@ const sceneModule = (() => {
         const geo=obj.geometry.clone(),uv=geo.attributes.uv;
         for(let i=0;i<uv.count;i++)uv.setXY(i,(obj.position.x+geo.attributes.position.getX(i))/4,(geo.attributes.position.getY(i)-obj.position.z)/4);
         const mat=new T.MeshStandardMaterial({map,normalMap,roughness:.8});
+        if(obj.userData.paving==='gravelly_sand')gradeGround(mat,load('asphalt_02'));
         mat.normalScale.setScalar(.73);
         const surface=new T.Mesh(geo,mat);surface.position.copy(obj.position);surface.rotation.copy(obj.rotation);surface.receiveShadow=true;real.add(surface);
       }
@@ -3604,7 +3671,7 @@ const sceneModule = (() => {
     return {
       releaseMirror(){mirror.dispose()},isolate,updateBoard,reflectSea,portQuality,selectWorld,rescue,arrival:rescue.arrival,stepDoors,nearDoor,resetDoors,closeFreight,
       movePlayer: collision.move,
-      lightRig:{sky,sunlight,hemi,seaShader,lampMat},
+      lightRig:{sky,sunlight,hemi,seaShader,lampMat,groundRain},
       solids:collision.shapes,blocked:collision.blocked,
       trace(ray,distance){
         const hit=collision.trace(ray,distance);
@@ -3907,6 +3974,11 @@ const localeModule = (() => {
       'zh-CN':['歼灭','消灭全部敌人，无需撤离。箭头仅提示大致方向。不限时。','剩余敌人','歼灭完成','已击败'],
       en:['Elimination','Eliminate all enemies. The arrow shows a rough bearing. No extraction or time limit.','Remaining','Area cleared','Eliminated'],
       ru:['Зачистка','Устраните всех врагов. Стрелка указывает примерное направление. Без эвакуации и таймера.','Осталось','Зачистка завершена','Устранено']
+    },
+    updates:{
+      'zh-CN':['游戏版本','检查更新','正在检查…','已是最新版本','检查失败，请检查网络后重试。离线游玩不受影响。','更新并重启','更新会结束本局。','无法保存更新，请检查可用空间。','新版本'],
+      en:['Game version','Check for updates','Checking…','Up to date','Check failed. Try again online. Offline play is available.','Update & restart','This will end your round.','Could not save the update. Check free space.','New version'],
+      ru:['Версия игры','Проверить обновления','Проверка…','Установлена последняя версия','Проверка не удалась. Можно играть без сети.','Обновить и перезапустить','Раунд завершится.','Не удалось сохранить. Проверьте свободное место.','Новая версия']
     },
     touchLayout: {
       'zh-CN':['自定义触控布局','选中后调大小，拖动改位置 · 横竖屏分别保存','恢复默认','取消','保存','按键重叠，请移开'],
@@ -6228,12 +6300,44 @@ const uiModule = (() => {
     }).observe(viewport);
     return {open,words};
   })();
+  const release=JSON.parse(document.getElementById('rw-release').textContent);
+  const updateWords=()=>localeModule.group('updates');
+  async function checkGame(button){
+    const words=updateWords(),out=button.parentElement.querySelector('output');
+    const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),10000);
+    button.disabled=true;out.textContent=words[2];
+    try{
+      const embedded=window!==parent && /\/app\.html$/.test(parent.location.pathname);
+      const url=embedded?new URL('/?app=rw1',parent.location.href):new URL('./?app=rw1',location.href);
+      const r=await fetch(url,{redirect:'error',cache:'no-store',signal:ac.signal});
+      if(!r.ok||!r.headers.get('content-type')?.includes('text/html'))throw Error();
+      const html=await r.text();
+      const json=html.match(/<script type="application\/json" id="rw-release">([^<]+)<\/script>/);
+      if(!json||!html.includes('id="world"')||!html.includes('id="start"')||!html.trimEnd().endsWith('</html>')||html.length>4500000)throw Error();
+      const info=JSON.parse(json[1]),version=info.version;
+      if(!/^\d+\.\d+\.\d+$/.test(version))throw Error();
+      const order=version.split('.').map((v,i)=>Number(v)-Number(release.version.split('.')[i])).find(v=>v!==0);
+      if(!(order>0)){out.textContent=words[3];return}
+      out.textContent=words[8]+' '+version+' · '+(new Blob([html]).size/1048576).toFixed(2)+' MiB · '+(info[localeModule.current]||info.en||'')+' '+words[6];
+      const install=document.createElement('button');
+      install.type='button';install.className='primary';install.textContent=words[5];
+      install.onclick=()=>{
+        try{
+          if(embedded){localStorage.setItem('rw.offline.v1',html);parent.location.reload()}
+          else location.replace('./?v='+version);
+        }catch{out.textContent=words[7]}
+      };
+      out.append(install);
+    }catch{out.textContent=words[4]}
+    finally{clearTimeout(timer);button.disabled=false}
+  }
   function settingsPanel(settings) {
     return heading(tr('settings'), tr('rangeSettings')) +
       (settings.unlocked?'<div class="setting-row"><label for="quality">'+tr('quality')+'</label><select id="quality" data-setting="high"><option value="low">'+tr('lowDetail')+'</option><option value="high"'+(settings.high?' selected':'')+'>'+tr('highDetail')+'</option></select></div>':'')+
       slider('volume', tr('volume'), 0, 1, 0.01, settings.volume, formatSetting('volume', settings.volume)) +
       slider('sensitivity', tr('sensitivity'), 0.2, 2, 0.1, settings.sensitivity, formatSetting('sensitivity', settings.sensitivity)) +
       '<div class="setting-row"><label>'+tr('stats')+'<input type="checkbox" data-setting="stats" '+(settings.stats?'checked':'')+'></label></div>'+
+      '<section class="updates"><span>'+updateWords()[0]+'　v'+release.version+'</span>'+secondary('updates',updateWords()[1])+'<output aria-live="polite"></output></section>'+
       actions(secondary('layout',touchEditor.words()[0]),secondary('modes',tr('modes')),secondary('help',tr('help')),primary('resume',tr('done')));
   }
 
@@ -6308,6 +6412,7 @@ const uiModule = (() => {
       if (button.dataset.mode) return ctx.onSelectMode(button.dataset.mode);
       switch (button.dataset.action) {
         case 'resume': return ctx.onResume();
+        case 'updates': return checkGame(button);
         case 'layout': return touchEditor.open();
         case 'restart': return ctx.onRestart();
         case 'finish': return ctx.onFinish();
@@ -7699,7 +7804,7 @@ function createDetail(T,renderer,scene,camera,range){
     const night=1-T.MathUtils.smoothstep(altitude,-.47,.16);
     const sunset=1-T.MathUtils.smoothstep(Math.abs(altitude-.12),.01,.49);
     const rain=T.MathUtils.smoothstep(Math.sin(seconds*.055-.95)+.22*Math.sin(seconds*.178),.1,.98);
-    climate.value.set(night,rain,seconds);
+    climate.value.set(night,rain,seconds);range.lightRig.groundRain.value=rain;
     range.lightRig.lampMat.color.setHex(0xffedd3).multiplyScalar(.23+night*1.36+rain*.32);
     if(seconds>=coverTime){
       covered=range.blocked(upRay,17);coverTime=seconds+.16;

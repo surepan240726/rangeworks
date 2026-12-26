@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!--rw-signature:OxXz6rx9eqHitwIsimnBrmZrFjMfQjAmTpTtyQeAetD/3wL+gX2N8aqmSJdbiGzURgW0WWrX0/z9AhSoMCVvqA==-->
+<!--rw-signature:cV0yPWSPxZDkIgB/rs6SVYcbfWVgvTOlQNERZ+a2EEkNO9OwSQxQENaj8nTee5XPWRcZ/G0MEhYXe3CM3MikRA==-->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1b211f">
   <meta name="description" content="RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.">
-  <script type="application/json" id="rw-release">{"version":"5.2.0","zh-CN":"货轮驾驶室独立，后楼梯间拓宽，清除轮机舱多余护栏。港口新增船岸装卸、车辆转运与堆场作业。改善仓库遮光、远处灯束和海面冲击效果，优化坠机求生直升机和追兵性能。","en":"New bridge and aft stairwell, wider passages and a clear engine room landing. Cranes and shuttles move containers between ship and yard. Improved warehouse shading, distant lights, water impacts and helicopter rescue performance.","ru":"Обновлены мостик и кормовые трапы, расширены проходы, убраны лишние перила в машинном отделении. Краны и тягачи перевозят контейнеры между судном и складом. Улучшены тени в ангарах, дальний свет, всплески и производительность при эвакуации на вертолёте."}</script>
+  <script type="application/json" id="rw-release">{"version":"5.2.1","zh-CN":"更新浅水落地声并校准积水位置。优化远景雾效与阴影过渡，修正港口重复标线和穿模路灯，游泳时隐藏浮尘。","en":"New shallow-water landings and more accurate puddle detection. Smoother distant haze and shadows, unified port markings, relocated streetlights and no airborne dust while swimming.","ru":"Новые звуки приземления в лужу и более точное определение мокрых участков. Смягчены переходы тумана и теней, исправлены разметка порта и расположение фонарей. При плавании пыль скрыта."}</script>
   <title>RangeWorks · Tactical range</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23202623'/%3E%3Cpath d='m11 47 12-30h10L21 47zm16 0 12-30h10L37 47z' fill='%23eab655'/%3E%3C/svg%3E">
   <style>
@@ -1028,7 +1028,7 @@ const sceneModule = (() => {
     root.name = 'Alpine range';
     scene.add(root);
     scene.background = new THREE.Color('#a5cbd4');
-    scene.fog = new THREE.FogExp2('#bfd4e7', .0072);
+    scene.fog = new THREE.FogExp2('#bfd4e7', .0065);
 
     const sunlight = new THREE.DirectionalLight(0xffead0, 2.32);
     sunlight.position.set(-28, 48, 18);
@@ -1049,7 +1049,7 @@ const sceneModule = (() => {
         zenith: {value: new THREE.Color('#508ec5')},
         horizon: {value: new THREE.Color('#e1ebfa')},
       },
-      vertexShader: 'varying float skyHeight; void main(){skyHeight=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}',
+      vertexShader: 'varying float skyHeight; void main(){skyHeight=normalize(position).y;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w;}',
       fragmentShader: `uniform vec3 zenith; uniform vec3 horizon; varying float skyHeight;
       void main(){gl_FragColor=vec4(mix(horizon,zenith,smoothstep(-.045,.43,skyHeight)),1.);
       #include <colorspace_fragment>
@@ -1156,7 +1156,8 @@ const sceneModule = (() => {
         for(let j=0;j<rows;j++){
           const f=j/(rows-1), x=(i/(count-1)-.5)*width + (j===rows-1?0:between(-2.9,2.9));
           const height=-5+(heights[i]+5)*Math.pow(f,.93)+ (j>0&&j<rows-1?between(-1.5,1.5):0);
-          const depth = z+(1-f)*23 + between(-2.4,2.4);
+          // Break up the parallel contours of distant slopes.
+          const depth=z+(1-f)*23+between(-2.4,2.4)+6.6*Math.sin(.049*x+z)+3.1*Math.sin(.093*x-z*.4);
           column.push([x,height,depth]);
         }
         verts.push(column);
@@ -1180,7 +1181,7 @@ const sceneModule = (() => {
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
       geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       const terrain=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
-      terrain.rotation.y=rotation;terrain.userData.ridge=true;lowWorld.push(terrain); root.add(terrain);
+      terrain.rotation.y=rotation;terrain.userData.mountain=true;lowWorld.push(terrain); root.add(terrain);
     }
     const highRidge=[16,23,27,21,31,26,17,22,33,30,39,32,26,24,29,33,28,20,26,22,32,36,31,23,18,23,29,17,21,13,22,18,16];
     const lowRidge=[9,12,16,14,17,10,12,9,8,12,14,11,9,13,10,10,7,9,12,9,13,11,16,12,10,8,12,13,10];
@@ -1241,11 +1242,42 @@ const sceneModule = (() => {
     // Shared coordinates keep the grain and the edge mask continuous across slab boundaries.
     groundTexture.wrapS=groundTexture.wrapT=THREE.RepeatWrapping;
     const groundRain={value:0};
+    // Bake lane coordinates once for both presets. Signed lateral distance in G
+    // keeps sub-texel painted centrelines straight, even on oblique approaches.
+    const lanes=[];
+    function depotLane(points,width){lanes.push({points,width})}
+    function surveyRoads(){
+      const scale=4,w=256*scale,h=224*scale,data=new Uint8Array(w*h*4);
+      for(const {points,width} of lanes){
+        let run=0;
+        for(let i=1;i<points.length;i++){
+          const [a,b]=points[i-1],[x,z]=points[i],dx=x-a,dz=z-b;
+          const n=Math.hypot(dx,dz),ux=dx/n,uz=dz/n,r=width*.5+1;
+          const lo=Math.max(0,Math.floor((Math.min(a,x)-r)*scale)),hi=Math.min(w,(Math.max(a,x)+r)*scale);
+          const start=Math.max(0,Math.floor((Math.min(b,z)-r+128)*scale)),end=Math.min(h,(Math.max(b,z)+r+128)*scale);
+          for(let j=start;j<end;j++)for(let k=lo;k<hi;k++){
+            const u=(k+.5)/scale-a,v=(j+.5)/scale-b-128,t=u*ux+v*uz,l=v*ux-u*uz;
+            const d=Math.sqrt(l*l+Math.max(0,-t,t-n)**2),q=(j*w+k)*4;
+            data[q]=Math.max(data[q],Math.min(255,128+(width*.5-d)*141));
+            if(d>=1.5||data[q+3]>255-d*170)continue;
+            data[q+1]=128+80*l;
+            data[q+2]=Math.abs((run+Math.min(n,Math.max(0,t)))%3.6-1.8)*140;
+            data[q+3]=255-d*170;
+          }
+          run+=n;
+        }
+      }
+      const texture=new THREE.DataTexture(data,w,h);
+      texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;
+      texture.generateMipmaps=true;texture.anisotropy=4;texture.needsUpdate=true;
+      return texture;
+    }
     function gradeGround(mat,asphalt){
       const high=!!asphalt;
       mat.customProgramCacheKey=()=>high?'terrain-scans':'terrain-facets';
       mat.onBeforeCompile=shader=>{
         shader.uniforms.groundRain=groundRain;
+        shader.uniforms.roadLayout={value:roadLayout};
         if(high){
           shader.uniforms.roadColor={value:asphalt[0]};
           shader.uniforms.roadNormal={value:asphalt[1]};
@@ -1255,6 +1287,7 @@ const sceneModule = (() => {
         shader.fragmentShader=`
           varying vec2 groundXZ;
           uniform float groundRain;
+          uniform sampler2D roadLayout;
           ${high?'uniform sampler2D roadColor,roadNormal;':''}
           float gritHash(vec2 p){
             vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));
@@ -1289,6 +1322,14 @@ const sceneModule = (() => {
             diffuseColor*=texture2D(map,g*vec2(1.,-1.)/68.);
             diffuseColor.rgb*=mix(earth,road,toRoad);
           `}
+          vec4 lane=texture2D(roadLayout,(g+vec2(0.,128.))/vec2(256.,224.));
+          float verge=smoothstep(.02,.95,lane.r+offset*.135*lane.r);
+          diffuseColor.rgb*=mix(vec3(1.),${high?'vec3(.76,.80,.84)':'mix(vec3(.66,.76,.85),vec3(.49,.73,.98),port)'},verge);
+          vec2 mark=vec2(lane.g-.5,lane.b);
+          vec2 aa=clamp(.5*fwidth(mark),vec2(.004),vec2(.22));
+          vec2 paint=1.-smoothstep(vec2(.022,.437)-aa,vec2(.022,.437)+aa,abs(mark));
+          float pigment=paint.x*paint.y*smoothstep(.54,.77,lane.a)*(.61+.34*grain);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.64,.34),pigment);
           if(!${hallMask("vec3(groundXZ.x,0.,groundXZ.y)")})diffuseColor.rgb*=1.-groundRain*(.09+.19*grain+.12*(1.-toRoad));
         `);
         if(high)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',
@@ -1674,8 +1715,15 @@ const sceneModule = (() => {
           const h=4.4+2.5*Math.sin(x*.3+z*.49)**2;
           box(x,1.5,z,w+.35,3,.75,'#606858',0,ang);
           part('rock',x+ux*1.6,1.45,z+uz*1.6,w*.96,h,4.2,j%2?'#737969':'#626a61',.06,ang,.16);
-          part('rock',x+ux*4,h*.4,z+uz*4,w*1.3,h*1.2,4.3,'#6d786f',.12,ang,.03,true,false);
-          for(let k=0;k<3;k++)part('fir',x+ux*6,h+1+k*1.8,z+uz*6,2.75-k*.64,4,2.75-k*.64,foliage[i%3][k],0,ang,0,true,false);
+          // Keep the collidable inner wall; vary only the outcrops beyond it.
+          const fold=Math.sin(.19*x+.11*z)+.64*Math.sin(z*.47-x*.54);
+          const bank=5.1+fold,crest=h*(.95+fold*.22);
+          part('rock',x+ux*bank,h*.38,z+uz*bank,w*1.42,crest,4.3,'#6d786f',.12+fold*.21,ang,.03-fold*.2,true,false);
+          const tx=x+ux*(bank+2.4),tz=z+uz*(bank+2.4),th=8.9+2.1*fold+1.86*Math.sin(x*.9+z*.73);
+          if(th>7){
+            pines.push([tx,tz,th,th*.19]);
+            for(let k=0;k<3;k++)part('fir',tx,th*(.4+k*.2),tz,th*(.2-k*.049),th*(.57-.07*k),th*(.2-k*.049),foliage[i%3][k],0,ang,0,false,false);
+          }
         }else{
           const col=i%3?'#636f74':'#757a76';
           box(x,1.9,z,w+.19,3.8,.64,col,0,ang);
@@ -1753,17 +1801,6 @@ const sceneModule = (() => {
     for(let z=-19;z<16;z+=.83)paintedStripe(101,.008,z,3.2,.018,.19,'#655949');
     for(const x of [100,102])paintedStripe(x,.026,-1.8,.104,.02,36,'#87908d');
     const blue=['#497482','#355764','#82a9ae'];
-    // Visible surface paint follows the service road, never the open stair wells.
-    function depotLane(points,width){
-      for(let i=1;i<points.length;i++){
-        const [a,b]=points[i-1],[x,z]=points[i],dx=x-a,dz=z-b;
-        const n=Math.hypot(dx,dz),yaw=-Math.atan2(dz,dx);
-        part('box',(x+a)/2,-.005,(z+b)/2,n+.3,.016,width,'#64747a',0,yaw,0,false,false);
-        for(let t=1.3;t<n-.35;t+=3.4){
-          part('box',a+dx*t/n,.012,b+dz*t/n,1.2,.01,.085,'#e0bc67',0,yaw,0,false,false);
-        }
-      }
-    }
     depotLane([[35,-15],[49,-15],[54.5,-10],[54.5,-1],[94,-1],[110,-8],[122,-8],[133,-2],[151,-2]],4.6);
     // North freight checkpoint. Two lanes converge beyond the secured perimeter.
     const gateArms=[],gateLights=[];
@@ -2120,9 +2157,6 @@ const sceneModule = (() => {
     for(const [x,z,length,a] of [[97,10,8,1.42],[105.1,11,7,1.39],[119,14,9,-.44],[117,-12,5,1.15]]){
       container(x,0,z,length,a,ochre,'B  /  08');
     }
-    for(const z of [-25,-1]){
-      for(let x=154;x<250;x+=4)paintedStripe(x,.01,z,1.8,.01,.11,'#ffe6aa');
-    }
     const rust=['#b34e2b','#702815','#ec934a'],jade=['#287274','#204654','#75c2b5'];
     // West transfer apron, customs house, staggered stacks and a tank farm.
     hall(164,-36,'C1  /  CUSTOMS','#a5492a');
@@ -2235,11 +2269,9 @@ const sceneModule = (() => {
       }
       box(x,7.72,11,.32,.32,7.2,warning);
     }
-    // Curved approach markings along the truck lanes.
-    for(const [a,b,c,d] of [[153,-16,172,-22],[172,-22,198,-22],[198,-22,222,-28],[222,-28,251,-25],[153,-1,170,0],[193,0,222,2],[222,2,251,-1]]){
-      const dx=c-a,dz=d-b,n=Math.ceil(Math.hypot(dx,dz)/3.3);
-      for(let k=0;k<n;k++)part('box',a+dx*k/n,.018,b+dz*k/n,1.73,.008,.13,'#fff1ba',0,-Math.atan2(dz,dx),0,false,false);
-    }
+    // Single surveyed route through each gap. Maintain the dash phase around the bends.
+    depotLane([[148,-19],[155,-20],[167,-22.1],[193,-22.1],[222,-25.8],[249,-25]],4.45);
+    depotLane([[151,-2],[165,-.5],[177,2.26],[184,2.42],[212,1.2],[231,.35],[249,-1]],4.45);
 
     // North pass: a twin-portal rock cut with a drivable crown and service road below.
     function spanGuard(a,b,y,z){
@@ -2373,8 +2405,8 @@ const sceneModule = (() => {
       for(const x of [100,102])paintedStripe(x,1,28.83,.61,.28,.08,'#f4ead3');
       depotLane([[133,11],[133,31.7],[127,34]],4.1);
       depotLane([[77,1],[77,38]],4.1);
-      depotLane([[168,37],[190,22],[190,0]],4.4);
-      depotLane([[230,36],[247,26],[247,1]],4.2);
+      depotLane([[168,37],[190,22],[190,4.4]],4.4);
+      depotLane([[230,36],[247,26],[247,1.45]],4.2);
       depotLane([[164,-25],[174,-45],[174,-65],[203,-65],[239,-65],[239,-43]],4.6);
       depotLane([[132,-25],[132,-48],[130,-56],[130,-86],[141,-86]],4.4);
       // Open-sided corrugated transfer sheds. Loading lanes share the same
@@ -2450,6 +2482,7 @@ const sceneModule = (() => {
         container(x,0,z,8,a,scheme,'RW');
       }
     }
+    const roadLayout=surveyRoads();
     // The quay continues into two open, walkable jetties.
     const seaLevel=-1.18, portInk='#263945',portGold='#ffb43e';
     for(const z of [-49,23])box(254.2,2,z,4.4,4,.65,'#6d7e7f');
@@ -4028,12 +4061,21 @@ const sceneModule = (() => {
     }
     const windowMat=new THREE.MeshStandardMaterial({color:0x92e3ea,roughness:.17,transparent:true,opacity:.31,depthWrite:false});
     const streetGlow=new THREE.MeshBasicMaterial({color:0xffd092});
-    for(const [x,z] of [[37,-4],[60,-28],[95,1],[128,-22],[159,-3],[185,-23],[208,0],[231,-27],[251,-9],[61,-59],[89,-96],[139,-80],[166,-58],[202,-63],[230,-94],[233,39],[197,37],[152,58],[79,37],[116,60],[95,71],[208,71],[171,-94]]){
-      const side=z< -10?-1:1;
-      const pz=z+side*2;
+    // Specify the footing and the signed overhang independently. A road can have
+    // its shoulder on either side, even along the same run of lights.
+    const lampBases=[
+      [37,-4,2],[60,-30,2],[95,3,-2],[128,-18,-2],
+      [159,-5,2],[185,-26,2],[208,5,-2],[231,-30,2],[251,-4.85,-2],
+      [61,-61,2],[87,-94,-2],[139,-82,2],[166,-60,2],[199,-61,-2],[230,-96,2],
+      [234,41,-2],[197,40,-2],[152,60,-2],[79,42,-2],[116,62,-2],[95,73,-2],
+      [208,73,-2],[171,-96,2]
+    ];
+    const streetBulb=new THREE.BoxGeometry(.66,.14,1.1);
+    for(const [x,pz,arm] of lampBases){
+      const z=pz+arm;
       part('cylinder',x,2.99,pz,.145,5.98,.145,steel);
-      part('box',x,5.96,pz-side,.15,.15,2.15,steel);
-      const bulb=new THREE.Mesh(new THREE.BoxGeometry(.66,.14,1.1),streetGlow);
+      part('box',x,5.96,pz+arm*.5,.15,.15,Math.abs(arm)+.15,steel);
+      const bulb=new THREE.Mesh(streetBulb,streetGlow);
       bulb.position.set(x,5.84,z);root.add(bulb);streetLamps.push(bulb);
     }
     for(let i=0;i<2;i++){const lamp=new THREE.PointLight(0xffdea5,0,11,1.6);scene.add(lamp);lightPool.push(lamp)}
@@ -4519,7 +4561,7 @@ const sceneModule = (() => {
         mat.normalScale.setScalar(.73);
         const surface=new T.Mesh(geo,mat);surface.position.copy(obj.position);surface.rotation.copy(obj.rotation);surface.receiveShadow=true;real.add(surface);
       }
-      if(obj.userData.ridge){
+      if(obj.userData.mountain){
         const [map,normalMap]=load('rock_face_03');
         const out=[],uv=[],rgb=[];
         function cut(a,b,c,level){
@@ -4575,8 +4617,6 @@ const sceneModule = (() => {
       },
       focus(x,z){
         // Keep the shadow frustum on the player throughout the expanded port.
-        const q=84/shadowSize;
-        x=Math.round(x/q)*q;z=Math.round(z/q)*q;
         sunlight.target.position.set(x,0,z);
         sunlight.position.set(x+(graphicsHigh?39:-28),graphicsHigh?12:48,z+(graphicsHigh?-23:32));
       },
@@ -6246,10 +6286,14 @@ const audioModule = (() => {
       osc.connect(gain);osc.start(now);osc.stop(now+length+.005);
       osc.onended=()=>{osc.disconnect();gain.disconnect();};
     }
-    function rustle(offset,length,freq,q,peak,type='bandpass',attack=.003) {
+    function rustle(offset,length,freq,q,peak,type='bandpass',attack=.003,endHz=0) {
       const now=context.currentTime+offset;
       const s=context.createBufferSource(),filter=context.createBiquadFilter(),gain=envelope(now,length,peak,attack);
       s.buffer=noise;filter.type=type;filter.frequency.value=freq;filter.Q.value=q;
+      if(endHz>0){
+        filter.frequency.setValueAtTime(freq,now);
+        filter.frequency.exponentialRampToValueAtTime(endHz,now+length*.31);
+      }
       s.connect(filter);filter.connect(gain);s.start(now,Math.random()*.10);s.stop(now+length+.005);
       s.onended=()=>{s.disconnect();filter.disconnect();gain.disconnect();};
     }
@@ -6518,14 +6562,33 @@ const audioModule = (() => {
           rustle(.045,.32,1030,.42,.17*gain,'lowpass',.032);
           return;
         }
-        const wet=surface==='sea'||surface==='water';
-        tone(0,.19,wet?95:127,42,.29*gain,'triangle');
+        if(surface==='water'){
+          // A shallow landing still reaches solid ground. The sheet of water
+          // spreads after the sole hits, then small drops return independently.
+          const force=Math.min(1,weight/1.35),pitch=.94+.12*Math.random();
+          tone(0,.19,101*pitch,43,.178*gain);
+          rustle(0,.245,485*pitch,.49,.39*gain,'lowpass',.008);
+          rustle(.01,.29,950*pitch,.47,.31*gain,'lowpass',.019);
+          // Broad spray sweeps out, then the smaller scattered drops fall back.
+          rustle(.022,.39,1700*pitch,.78,.143*gain,'lowpass',.027);
+          rustle(.034,.31,680*pitch,2.6,.202*gain,'bandpass',.033,1320*pitch);
+          const count=4+Math.round(force*4);
+          for(let j=0;j<count;j++){
+            const t=(j+Math.random())/count;
+            const delay=.065+t*(.15+.15*force);
+            const hz=(740+1270*Math.random())*(.92+t*.24);
+            const peak=(.108+.10*Math.random())*(1-.59*t)*gain;
+            rustle(delay,.105+.079*Math.random(),hz,3.7+Math.random()*3,peak,'bandpass',.004,hz*(1.04+.64*Math.random()));
+          }
+          return;
+        }
+        const deep=surface==='sea';
+        tone(0,.19,deep?95:127,42,.29*gain,'triangle');
         rustle(0,.128,540,.65,.25*gain,'lowpass');
-        if(wet){
-          const deep=surface==='sea';
-          rustle(.008,deep?.39:.18,deep?1030:2150,.58,.52*gain);
+        if(deep){
+          rustle(.008,.39,1030,.58,.52*gain);
           rustle(.051,.25,3800,.76,.19*gain);
-          for(let j=0;j<(deep?7:4);j++)tone(.04+j*.033,.07,260+Math.random()*420,990,.037*gain);
+          for(let j=0;j<7;j++)tone(.04+j*.033,.07,260+Math.random()*420,990,.037*gain);
         }else if(surface==='wood'){
           tone(.003,.24,207,183,.18*gain);
           tone(.02,.175,425,395,.087*gain);
@@ -8695,7 +8758,14 @@ function puddle(x,z){
   if(moisture.value<.04)return false;
   if(!graphicsHigh)return lowPools.some(([a,b,w,h])=>((x-a)/w)**2+((z-b)/h)**2<moisture.value);
   if(!wetData)return false;
-  const read=k=>wetData[4*((Math.floor(z*k*512)&511)*512+(Math.floor(x*k*512)&511))];
+  // Match the repeating CanvasTexture's flipped rows and texel centres.
+  const read=k=>{
+    const u=x*k*512-.5,v=-z*k*512-.5;
+    const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j;
+    const x0=4*(i&511),x1=4*((i+1)&511),y0=(j&511)*2048,y1=((j+1)&511)*2048;
+    return (1-b)*((1-a)*wetData[y0+x0]+a*wetData[y0+x1])
+             + b*((1-a)*wetData[y1+x0]+a*wetData[y1+x1]);
+  };
   return .64*read(.041)+.26*read(.155)+.10*read(.7)>255*(.54-.105*moisture.value);
 }
 const lowPools=[[39,-18,2.1,1],[53,-29,3,1.4],[70,-8,2.6,1.2],[88,-34,1.8,1],[111,-16,2.8,1.35],[127,-7,2.7,1.1],[128,-29,2,1],[12,-4,1.8,.9]];
@@ -9068,6 +9138,19 @@ function createDetail(T,renderer,scene,camera,range){
   const col=n=>new T.Color(n),dawn=col(0xf49c61),dusk=col(0x77566c),moon=col(0x7496d5),storm=col(0x728798);
   const haze=col(0x354668),blue=col(0x508ec5),white=col(0xe1ebfa),day=col(0xffead0),gold=col(0xffcf91);
   const fogLow=col(0xbfd4e7),fogHigh=col(0xcfc1a9),upRay={origin:camera.position,direction:new T.Vector3(0,1,0)};
+  const across=new T.Vector3(),vertical=new T.Vector3();
+  function stabilizeSun(){
+    const center=sun.target.position,frustum=sun.shadow.camera;
+    across.set(solar.value.z,0,-solar.value.x).normalize();
+    vertical.crossVectors(solar.value,across);
+    const dx=(frustum.right-frustum.left)/sun.shadow.mapSize.x;
+    const dy=(frustum.top-frustum.bottom)/sun.shadow.mapSize.y;
+    const u=center.dot(across),v=center.dot(vertical);
+    across.multiplyScalar(Math.round(u/dx)*dx-u);
+    vertical.multiplyScalar(Math.round(v/dy)*dy-v);
+    center.add(across).add(vertical);
+    sun.position.add(across).add(vertical);
+  }
   let seconds=0,previous,coverTime=0,covered=false;
   function atmosphere(now){
     const dt=Math.min(.12,Math.max(0,(now-(previous??now))*.001));previous=now;
@@ -9087,12 +9170,13 @@ function createDetail(T,renderer,scene,camera,range){
     const high=graphicsHigh;
     sun.position.y=(high?12:48)*(1-.64*sunset);
     solar.value.copy(sun.position).sub(sun.target.position).normalize();
+    stabilizeSun();
     sun.intensity=(high?4.25:2.32)*(1-.81*night)*(1-.72*rain)*(1-.34*sunset);
     hemi.intensity=(high?.74:1.69)*(1-(high?.39:.54)*night)*(1-.16*rain);
     sun.color.copy(high?gold:day).lerp(dawn,sunset).lerp(moon,night).lerp(white,rain*.7);
     scene.environmentIntensity=.64*(1-.65*night-.18*rain);
     scene.fog.color.copy(high?fogHigh:fogLow).lerp(dusk,.55*sunset).lerp(storm,rain).lerp(haze,night);
-    scene.fog.density=(high?.011:.0072)+.005*rain;
+    scene.fog.density=(high?.0084:.0065)+.0034*rain;
     originalSky.uniforms.zenith.value.copy(blue).lerp(storm,rain).lerp(dusk,.46*sunset).multiplyScalar(1-.92*night);
     originalSky.uniforms.horizon.value.copy(white).lerp(dawn,sunset).lerp(storm,rain).lerp(haze,night);
   }
@@ -9210,11 +9294,54 @@ function createDetail(T,renderer,scene,camera,range){
       swaps.push(()=>obj.material=graphicsHigh?mats.get(m):m);
     });
     const dust=new T.BufferGeometry(),points=new Float32Array(960);
-    for(let i=0;i<points.length;i++)points[i]=(Math.random()-.5)*19;
+    for(let i=0;i<points.length;i++)points[i]=Math.random()*19;
     dust.setAttribute('position',new T.BufferAttribute(points,3));
-    const motes=new T.Points(dust,new T.PointsMaterial({size:.016,color:0xffe7b5,transparent:true,opacity:.42,depthWrite:false,blending:T.AdditiveBlending}));
-    scene.add(motes);
-    swaps.push(()=>motes.visible=graphicsHigh);
+    const motes=new T.Points(dust,new T.ShaderMaterial({
+      uniforms:{...range.lightRig.beamUniforms,climate,solar,densityScale:{value:1}},
+      transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+      vertexShader:`
+        uniform vec4 beamData[24];uniform float beamWeights[12];
+        uniform sampler2D beamMap;uniform vec3 climate,solar;
+        uniform float densityScale;
+        varying vec3 vDust;
+        void main(){
+          float t=climate.z;
+          vec3 drift=vec3(t*.056+.24*sin(t*.62+position.y),.23*sin(t*.51+position.z),t*.031);
+          vec3 delta=mod(position+drift-cameraPosition+9.5,19.)-9.5;
+          vec3 world=delta+cameraPosition;
+          float d=length(delta);
+          float fade=smoothstep(1.1,2.7,d)*(1.-smoothstep(5.,9.45,d))*smoothstep(.05,.9,world.y);
+          float sun=pow(max(0.,dot(delta/max(.01,d),solar)),4.);
+          float day=(1.-climate.x)*(1.-.87*climate.y);
+          vDust=vec3(1.,.88,.71)*day*(.063+sun*.087);
+          if(climate.x>.01&&fade>0.){
+            for(int i=0;i<12;i++){
+              vec4 a=beamData[2*i],b=beamData[2*i+1];
+              if(a.w<=0.)break;
+              float h=(a.y-world.y)/a.w;
+              if(h<=0.||h>=1.)continue;
+              vec2 q=(world.xz-a.xz-b.xy*h)/(.16+b.z*h);
+              float r2=dot(q,q);
+              if(r2>1.)continue;
+              float row=b.w<0.?-b.w-1.:b.w;
+              vec2 uv=(vec2(16.5,16.5+33.*row)+q*16.)/vec2(33.,1584.);
+              float clear=smoothstep(-.035,.04,texture2D(beamMap,uv).r-h);
+              vec3 tint=b.w<0.?vec3(.59,.8,1.):vec3(1.,.76,.46);
+              vDust+=tint*(1.-smoothstep(.12,1.,r2))*clear*beamWeights[i]*climate.x*.17;
+            }
+          }
+          vDust*=fade;
+          gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+          gl_PointSize=clamp(densityScale/max(d,1.),1.6,3.8);
+        }`,
+      fragmentShader:`varying vec3 vDust;
+        void main(){
+          vec2 q=gl_PointCoord*2.-1.;
+          float a=max(0.,1.-dot(q,q));
+          gl_FragColor=vec4(vDust,a*a);
+        }`
+    }));
+    motes.name='Airborne dust';motes.frustumCulled=false;motes.visible=false;scene.add(motes);
     const size=new T.Vector2();
     rt=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType});
     // Reflect the world across the quay. Oblique near clipping excludes the basement.
@@ -9379,7 +9506,10 @@ function createDetail(T,renderer,scene,camera,range){
           if(sampleWorld.y<6.&&sampleWorld.y>-.12&&${hallMask("sampleWorld")})continue;
           if(sampleWorld.y<0.&&sampleWorld.x>59.7&&sampleWorld.x<106.&&sampleWorld.z< -21.1&&sampleWorld.z> -44.)continue;
           if(all(greaterThan(q,vec3(0.)))&&all(lessThan(q,vec3(1.))))
-            lit+=step(q.z-.001,unpackRGBAToDepth(texture2D(shadowTex,q.xy)));
+          {
+            vec3 edge=abs(2.*q-1.);
+            lit+=(1.-smoothstep(.70,1.,max(max(edge.x,edge.y),edge.z)))*step(q.z-.001,unpackRGBAToDepth(texture2D(shadowTex,q.xy)));
+          }
         }
         float phase=pow(max(dot(dir,solar),0.),4.);
         vec3 col=base*(1.-.043*ao)+bright*.038+vec3(1.,.78,.51)*(1.-.93*climate.x)*(1.-.82*climate.y)*lit*.00018*len*(.26+phase*3.3);
@@ -9394,14 +9524,17 @@ function createDetail(T,renderer,scene,camera,range){
         #include <colorspace_fragment>
       }`});
     quad.add(new T.Mesh(new T.PlaneGeometry(2,2),composite));
-    post=(now,prime=false)=>{
+    post=(now,prime=false,swimming=false)=>{
       clock.value=now*.001;
-      motes.position.copy(camera.position);motes.rotation.y=now*.000053;
       renderer.getDrawingBufferSize(size);
       const ratio=Math.min(1.08,Math.sqrt(3900000/(size.x*size.y)));
       const w=Math.floor(size.x*ratio),h=Math.floor(size.y*ratio);
       rainPass(w,h,prime);rt.setSize(w,h);uniforms.px.value.set(1/w,1/h);
-      renderer.setRenderTarget(rt);renderer.render(scene,camera);
+      // Dust belongs only in the main dry view, never in the water or optics.
+      motes.visible=!swimming&&camera.position.y>0;
+      motes.material.uniforms.densityScale.value=h*.015;
+      renderer.setRenderTarget(rt);
+      try{renderer.render(scene,camera)}finally{motes.visible=false}
       uniforms.shadowTex.value=sun.shadow.map.texture;
       renderer.setRenderTarget(null);renderer.render(quad,ortho);
     };
@@ -9420,7 +9553,7 @@ function createDetail(T,renderer,scene,camera,range){
     hemi.intensity=enabled?.74:1.69;
     sun.color.setHex(enabled?0xffcf91:0xffead0);
     sun.shadow.radius=enabled?2.4:1.55;
-    scene.fog.density=enabled?.011:.0072;
+    scene.fog.density=enabled?.0084:.0065;
     scene.fog.color.setHex(enabled?0xcfc1a9:0xbfd4e7);
     if(!enabled&&rt){rt.setSize(1,1);pool.setSize(1,1)}
   }
@@ -9478,7 +9611,7 @@ function createDetail(T,renderer,scene,camera,range){
   },releaseBuffers(){
     rt?.dispose();pool?.dispose();env?.dispose();
     sun.shadow.dispose();sun.shadow.map=null;sun.shadow.mapPass=null;
-  },render(now){atmosphere(now);if(graphicsHigh)post(now);else renderer.render(scene,camera)}};
+  },render(now,swimming=false){atmosphere(now);if(graphicsHigh)post(now,false,swimming);else renderer.render(scene,camera)}};
 }
 
 function createGrenade(T, scene, onBurst, sphereContact) {
@@ -10585,6 +10718,35 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(59,1,.035,430);
     scene.add(camera);
+    // Interpolate the view vector, not vertex distances on large ground triangles.
+    const chunks=THREE.ShaderChunk;
+    for(const name of ['fog_pars_vertex','fog_pars_fragment']){
+      chunks[name]=chunks[name].replace('varying float vFogDepth;', 'varying highp vec3 rwFogView;');
+    }
+    chunks.fog_vertex=`
+      #ifdef USE_FOG
+        rwFogView=mvPosition.xyz;
+      #endif`;
+    chunks.fog_fragment=`
+      #ifdef USE_FOG
+        #ifdef FOG_EXP2
+          float tau2=dot(rwFogView,rwFogView)*fogDensity*fogDensity;
+          float height=cameraPosition.y+dot(rwFogView,viewMatrix[1].xyz);
+          tau2*=1.-.24*smoothstep(4.,34.,height);
+          float fogFactor=1.-exp(-tau2/(1.+.105*tau2));
+        #else
+          float fogFactor=smoothstep(fogNear,fogFar,length(rwFogView));
+        #endif
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);
+        float rwDither=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
+        gl_FragColor.rgb+=(rwDither-.5)*.0036*fogFactor;
+      #endif`;
+    // Gradually release directional shadows near all six clip planes.
+    chunks.shadowmap_pars_fragment=chunks.shadowmap_pars_fragment.replace(
+      'return mix( 1.0, shadow, shadowIntensity );',`
+        vec3 rim=abs(shadowCoord.xyz*2.-1.);
+        float fade=1.-smoothstep(.70,1.,max(max(rim.x,rim.y),rim.z));
+        return mix(1.,shadow,shadowIntensity*fade);`);
     // One classification for sunlight, ceiling strips, the sky and reflected light.
     // Three supplies positions in view space in the main, mirror and optic passes.
     THREE.ShaderChunk.lights_fragment_begin=THREE.ShaderChunk.lights_fragment_begin.replace(
@@ -10886,7 +11048,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       }
       range.reflectSea(renderer,camera);
       if(!round.extracted)weapons.renderOptic(renderer);
-      detail.render(now);
+      detail.render(now,controls.swimming);
       camera.position.copy(steadyPosition);
       requestAnimationFrame(frame);
     }

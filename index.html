@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!--rw-signature:7h9GuTtGob++yoCRrRI5oysIjP7ArgYVi1DVeZZg2+quW/FTUy0tCwR3n4RvZuZCqZUiwHyxMf/99xHooJ7JyQ==-->
+<!--rw-signature:oyf+RBliSqmfGI+MUaOhRj6MnvJh9BEJYp7vx6EQCY8bAr3yixa6scW25d5vJuNK94y/5tVVVQsVSJmHAZtPnA==-->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1b211f">
   <meta name="description" content="RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.">
-  <script type="application/json" id="rw-release">{"version":"5.4.0","zh-CN":"修复写实模式远处湿地横纹，优化连续开火。拓宽货轮通道和舷梯，调整船尾外梯。救生圈可吊送登船，集齐三把密钥后可在 L4 驾驶室启动货轮撤离。调整手机血量显示。","en":"Fixed distant wet pavement banding in Realistic mode and reduced work during sustained fire. Widened passages and revised the gangway and aft stairs. Use the lifebuoy to board and the L4 wheel to sail away with three keys. Moved the mobile health bar.","ru":"Исправлены полосы на мокром асфальте в реалистичном режиме, оптимизирована стрельба очередями. Расширены проходы и сходни, изменён кормовой трап. Спасательный круг поднимает на борт. С тремя ключами можно отплыть из рубки L4. Перенесена шкала здоровья на телефоне."}</script>
+  <script type="application/json" id="rw-release">{"version":"5.4.1","zh-CN":"货轮外梯移到生活楼前端左舷，从前横廊进入 L2 和 L3。船尾内梯保留，驾驶室仍只通内梯。更新小地图和巡逻路线。抬高 B1、B2 舷侧管线和支架，修复贴墙行走、跳跃时的穿模。","en":"Moved the outside stairs to the forward port corner of the deckhouse. They now reach L2 and L3 via the forward passage. The aft interior stairs remain the only way up to the bridge. Updated the map and patrols. Raised pipes and brackets in B1 and B2 to prevent clipping while walking or jumping.","ru":"Наружный трап теперь у левого борта в передней части надстройки и ведёт в передний коридор L2 и L3. На мостик по-прежнему ведёт только внутренний кормовой трап. Обновлены мини-карта и маршруты патрулей. На B1 и B2 трубы и крепления подняты, чтобы камера не попадала внутрь них при ходьбе и прыжках."}</script>
   <title>RangeWorks · Tactical range</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23202623'/%3E%3Cpath d='m11 47 12-30h10L21 47zm16 0 12-30h10L37 47z' fill='%23eab655'/%3E%3C/svg%3E">
   <style>
@@ -1037,6 +1037,8 @@ const bridgeWheel={x:298.4,z:23.49,y:14.76};
 const rescueBuoy={x:277.2,z:-7.5,y:-1.18};
 // Vessel coordinates are relative to the midship datum (298.4, -13).
 const holdWells=[[-9.8,9.8,-36,-14],[-9.8,9.8,1,23],[-7.3,7.3,32,52]];
+// Local coordinates on the freighter, shared by the stair mesh, plan and patrol routes.
+const portEscape={x:-4.65,z:29.4,half:1.25,entry:-9.25};
 const deckCuts=[[-12.25,-9.75,-52,-50],[-3.45,3.45,4,14]];
 const helipad={x:66,z:-13,y:5.88,r:3.65};
 const patrolBlocks=[[45,-37],[64,-37],[45,-13],[64,-13],[83,-13],[45,11],[64,11],[83,11],[101,-37],[101,-13],[101,11],[119,-37],[119,11],[141,11]];
@@ -2838,18 +2840,20 @@ const sceneModule = (() => {
         for(const [z,x] of [...stations].reverse())ring.push([-wide*x,z*len]);
         ring.forEach(([x,z],i)=>{
           const [a,b]=ring[(i+1)%ring.length];
-          if(!small&&x===-wide&&a===-wide&&bottom>0&&top===deckTop-.14){
-            // Leave the service portal open through the sloping shell as well
-            // as the inner bulkhead. The sleeve below bridges the two skins.
-            for(const [u,v] of [[z,60.4],[57.6,b]]){
-              vertex(x*s1,bottom,u);vertex(a*s1,bottom,v);vertex(x*s2,top,u);
-              vertex(x*s2,top,u);vertex(a*s1,bottom,v);vertex(a*s2,top,v);
-            }
-            return;
+          // Cut away only the buried skin inside the sidewall (15.45–15.91).
+          // The original taper crossed the lower galleries on both sides.
+          let scale=s1,base=bottom;
+          const wall=!small&&x===a&&Math.abs(x)===wide;
+          if(wall&&scale*wide<15.6){
+            if(s2*wide<=15.6)return;
+            scale=15.6/wide;
+            base+=(top-bottom)*(scale-s1)/(s2-s1);
           }
-          vertex(x*s1,bottom,z);vertex(a*s1,bottom,b);vertex(x*s2,top,z);
-          vertex(x*s2,top,z);vertex(a*s1,bottom,b);vertex(a*s2,top,b);
-
+          const portal=wall&&x<0&&bottom>0&&top===deckTop-.14;
+          for(const [u,w] of portal?[[z,60.4],[57.6,b]]:[[z,b]]){
+            vertex(x*scale,base,u);vertex(a*scale,base,w);vertex(x*s2,top,u);
+            vertex(x*s2,top,u);vertex(a*scale,base,w);vertex(a*s2,top,w);
+          }
         });
       }
       const snow='#e9e6ce',orange='#ef652e',navy='#17354a',glass='#235569';
@@ -2887,15 +2891,15 @@ const sceneModule = (() => {
             collision.add(g,m,'metal');
           }
         };
-        const rod=(a,b,r,color,square=false)=>{
+        const rod=(a,b,r,color,square=false,solid=false)=>{
           const dir=new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
           const length=dir.length(),q=new THREE.Quaternion().setFromUnitVectors(upAxis,dir.normalize());
-          component(square?'box':'cylinder',(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,length,r,color,q);
+          component(square?'box':'cylinder',(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,length,r,color,q,solid);
         };
         const trim=(x,y,z,w,h,d,c)=>block(x,y,z,w,h,d,c,false);
-        function line(x,y,z,axis,len,r,c){
+        function line(x,y,z,axis,len,r,c,solid=false){
           const rot=axis==='x'?[0,0,halfPi]:axis==='z'?[halfPi,0,0]:null;
-          component('cylinder',x,y,z,r,len,r,c,rot);
+          component('cylinder',x,y,z,r,len,r,c,rot,solid);
         }
         function railPanel(x,y,z,length,along){
           const n=Math.ceil(length/2.35);
@@ -2948,16 +2952,20 @@ const sceneModule = (() => {
               if(upper&&s<0&&Math.abs(z-59)<2)continue;
               block(s*15.05,y+1.7,z,.74,3.4,.26,steelBlue);
               trim(s*14.68,y+1.7,z,.12,3.4,.39,slate);
-              rod([s*14.6,y+2.25,z],[s*13.4,y+3.29,z],.184,steelBlue,true);
+              // Short wall brackets replace diagonal stays across the head space.
+              block(s*14.49,y+2.55,z,.48,.08,.19,slate);
+              trim(s*14.27,y+2.97,z,.055,.78,.13,slate);
+              trim(s*14.46,y+3.37,z,.42,.06,.15,slate);
               if(z<-39&&s<0&&upper&&Math.abs(z+51)<3)continue;
-              trim(s*12.52,y+3.26,z,4.95,.23,.21,slate);
+              block(s*12.15,y+3.26,z,4.2,.23,.21,slate);
               light(s*12.28,y+3.09,z,1.92,.21);
             }
             for(const [a,b] of (upper&&s<0?[[-59,56],[62,75]]:[[-59,75]])){
-              for(let j=0;j<3;j++){
-                const h=y+1.81+j*.32;
-                line(s*14.45,h,(a+b)/2,'z',b-a,j===0?.132:.092,[safety,aluminium,mint][j]);
-                for(let z=a+2;z<b;z+=6)line(s*14.45,h,z,'z',.13,j===0?.18:.14,ink);
+              // All three runs and their clips fit above 2.5 m. Keep the service
+              // door clear and attach the couplings to the actual hull frames.
+              for(const [dy,r,c] of [[2.74,.12,safety],[3.01,.087,aluminium],[3.25,.087,mint]]){
+                line(s*14.45,y+dy,(a+b)/2,'z',b-a,r,c,true);
+                for(let z=-56;z<b;z+=6)if(z>=a)line(s*14.45,y+dy,z,'z',.13,r+.03,ink);
               }
             }
             for(const [a,b] of [[-36,-14],[1,23],[32,52]]){
@@ -2971,26 +2979,27 @@ const sceneModule = (() => {
           for(const x of [-6,6])trim(x,y+.012,-46.85,7.55,.014,.078,yellow);
           bulkhead(y,28,[[-13.2,-10.1],[-1.8,1.8],[10.1,13.2]]);
           for(const z of [-39,-10,-2,25,55,68]){
-            trim(0,y+3.28,z,28,.18,.21,slate);
+            block(0,y+3.28,z,28,.18,.21,slate);
             for(const x of [-6,0,6])light(x,y+3.13,z,2.1,.24);
           }
           if(!upper)return;
           for(const [a,b,c,d] of holdWells){
             for(const z of [c,d]){
               railPanel(0,y,z,b-a,false);
-              trim(0,y-.21,z,b-a,.37,.28,slate);
+              block(0,y-.21,z,b-a,.37,.28,slate);
               for(const x of [a,b]){
                 block(x,y-1.8,z,.35,3.6,.4,slate);
                 trim(x,y-2.92,z,.38,.83,.44,safety);
               }
             }
             for(const x of [a,b]){
-              if(x>0&&c===-36){
-                for(const z of [-31,-19])railPanel(x,y,z,10,true);
-              }else railPanel(x,y,(c+d)/2,d-c,true);
-              trim(x,y-.22,(c+d)/2,.15,.34,d-c,ink);
+              // Carry the cargo stair opening through both the guard and the beam.
+              for(const [z,len] of x>0&&c===-36?[[-31,10],[-19,10]]:[[(c+d)/2,d-c]]){
+                railPanel(x,y,z,len,true);
+                block(x,y-.22,z,.15,.34,len,ink);
+              }
               for(let z=c+2;z<d;z+=6){
-                rod([x+Math.sign(x)*1.7,y-1.62,z],[x,y-.2,z],.13,slate,true);
+                rod([x+Math.sign(x)*1.7,y-.92,z],[x,y-.2,z],.13,slate,true,true);
                 block(x+Math.sign(x)*1.7,y-1.8,z,.16,3.6,.22,steelBlue);
               }
             }
@@ -3027,15 +3036,16 @@ const sceneModule = (() => {
               }
             }
           }
-          for(const x of [-1,1])line(x,y+3.1,-52.6,'z',12,.09,red);
+          for(const x of [-1,1])line(x,y+3.1,-52.6,'z',12,.09,red,true);
           for(const x of [-2.9,2.9])light(x,y+3.13,-51,.31,5);
         }
         function freightBay(k){
           const y=level(k);
           if(k===-1){
             for(const z of [-31,-18,18]){
-              trim(0,y+3.08,z,29.5,.42,.32,steelBlue);
-              trim(0,y+2.86,z,29.5,.085,.5,safety);
+              block(0,y+3.08,z,28.5,.42,.32,steelBlue);
+              block(0,y+2.86,z,28.5,.085,.5,safety);
+              for(const side of [-1,1])trim(side*13.88,y+3.34,z,.35,.14,.32,slate);
               const x=z===18?6.8:z===-31?5.3:-5.9;
               block(x,y+2.55,z,2,.64,1.18,yellow);
               for(const u of [-.66,.66])line(x+u,y+1.47,z,'y',2,.038,gunmetal);
@@ -3435,19 +3445,22 @@ const sceneModule = (() => {
           const h=y+seaLevel;
           function landing(x,z,top,outside=false){
             // The bottom level stays open underneath the return flight.
-            stairs(cx+x-2.85,h-3.6,cz+z-1,1,15,1.94);
-            stairs(cx+x+1.2,h-1.8,cz+z+1,-1,15,1.94);
-            block(x+2.025,y-1.89,z,1.65,.18,4,slate);
+            const half=outside?portEscape.half:1,edge=2*half-.14;
+            stairs(cx+x-2.85,h-3.6,cz+z-half,1,15,2*half-.06);
+            stairs(cx+x+1.2,h-1.8,cz+z+half,-1,15,2*half-.06);
+            block(x+2.025,y-1.89,z,1.65,.18,4*half,slate);
             for(const side of [-1,1]){
-              rail(cx+x+2.025,h-1.8,cz+z+side*1.86,1.65,false);
-              if(!outside)block(x+2.77,y-2.74,z+side*1.86,.14,1.72,.14,ink);
-              if(!outside)block(x+2.77,y-2.56,z+side*1.86,.16,.18,.16,yellow);
-              if(!outside)rail(cx+x,h,cz+z+side*2,5.7,false);
+              rail(cx+x+2.025,h-1.8,cz+z+side*edge,1.65,false);
+              if(outside)continue;
+              block(x+2.77,y-2.74,z+side*edge,.14,1.72,.14,ink);
+              block(x+2.77,y-2.56,z+side*edge,.16,.18,.16,yellow);
+              rail(cx+x,h,cz+z+side*2,5.7,false);
             }
-            rail(cx+x+2.77,h-1.8,cz+z,3.72,true);
+            rail(cx+x+2.77,h-1.8,cz+z,2*edge,true);
             if(!outside)rail(cx+x+2.85,h,cz+z,4,true);
-            if(top)rail(cx+x-2.85,h,cz+z-1,2,true);
-            const signX=x-(outside?4.9:1.54);
+            if(top)rail(cx+x-2.85,h,cz+z-half,2*half,true);
+            if(outside)return;
+            const signX=x-1.54;
             block(signX,y+.65,z+2.067,2.24,.62,.058,navy);
             faceText(['B2','B1','L1','L2','L3'][k+1]+'  /  ↓',signX,y+.65,z+2.103,2.15,0);
           }
@@ -3479,27 +3492,32 @@ const sceneModule = (() => {
           }
           band(prev,max);
           if(k===4)continue;
-          // The escape tower serves mess and quarters only. Landings exist on
-          // the entry side of each flight, without unusable strips round a hole.
+          // The fore port landings open to the cross-passage before the cabins.
+          // Supports line up with the outer wall and leave the side deck open.
           if(k===1||k===2){
-            plate(-10.15,66.5,4.1,5);
-            landing(-5.25,67,k===2,true);
-            rail(cx-12.16,h,cz+66.5,5,true);
-            rail(cx-10.15,h,cz+68.96,4.1,false);
-            rail(cx-11.56,h,cz+64.03,1.2,false);
-            rail(cx-8.1,h,cz+64.5,1,true);
-            trim(-2.48,y-.31,66.5,.17,.23,5,steelBlue);
-            for(const z of [65,68.94]){
-              trim(-7.3,y-.31,z,9.8,.23,.17,steelBlue);
-              trim(-7.3,y-.43,z,9.8,.05,.22,slate);
+            const {x,z,half,entry}=portEscape,front=z-2*half;
+            plate(entry,(32+front)/2,3.5,32-front);
+            landing(x,z,k===2,true);
+            rail(cx-10.96,h,cz+(32+front)/2,32-front,true);
+            rail(cx+entry,h,cz+front+.04,3.5,false);
+            // A recessed support leaves a crosswalk behind the crane's cargo bay.
+            block(-10.87,y-1.8,29.15,.22,3.6,.22,ink);
+            if(k===1)block(-10.87,y-3.25,29.15,.32,.7,.32,yellow);
+            for(const u of [-10.87,-7.61])block(u,y-.32,29.45,.18,.24,5.1,ink);
+            for(const v of [front+.12,29.15,31.74])block(entry,y-.29,v,3.5,.18,.19,steelBlue);
+            rod([-10.87,y-1.07,29.15],[-10.87,y-.38,front+.13],.14,steelBlue,true,true);
+            // Both posts stop at the upper turning platform, half a floor below L3.
+            for(const v of [front+.13,31.74]){
+              const height=k===1?3.6:1.8;
+              block(-1.93,y-3.6+height/2,v,.22,height,.22,ink);
+              if(k===1)block(-1.93,y-3.25,v,.32,.7,.32,yellow);
             }
-            block(-2.48,y-1.8,65.12,.19,3.6,.19,ink);
-            for(const x of [-12.04,-2.5]){
-              block(x,y-1.8,68.94,.22,3.6,.22,ink);
-              rod([x,y-1.9,68.94],[x,y-.31,66.67],.17,slate,true);
-            }
+            block(-1.93,y-2.06,z,.21,.16,4.98,steelBlue);
+            trim(-7.72,y+.008,z+half,.11,.016,2.2,yellow);
           }
-          if(k===0)for(const x of [-12.04,-2.5])block(x,y+.4,68.94,.36,.8,.36,yellow);
+          if(k===0||k===1){
+            trim(-7.72,y+.008,portEscape.z-portEscape.half,.11,.016,2.2,yellow);
+          }
           if(k>=0){
             // Keep the main passage and the entire landing free. Each cabin opens
             // inwards, with a two-metre clear swing beside its entrance.
@@ -3557,7 +3575,7 @@ const sceneModule = (() => {
               panel.position.x=cx-3.19*t;return collision.swing(slab,p);
             }};
             door.pose(1);doors.push(door);lobbyDoors.push(door);
-            if(k===3){
+            if(k>0){
               block(0,y+1.7,64,21.84,3.4,.23,cream);
               trim(0,y+1.06,63.87,21.84,.24,.055,navy);
             }else{
@@ -3582,8 +3600,12 @@ const sceneModule = (() => {
                   const sill=k===3?.88:1.24;
                   block(x,y+sill/2,(a+b)/2,.26,sill,b-a,snow);
                   block(sign*11,y+.62,(a+b)/2,.06,.28,b-a,k===3?orange:navy);
-                  const n=Math.ceil((b-a)/4);
-                  for(let i=0;i<=n;i++)block(x,y+1.77,a+(b-a)*i/n,.28,1.9,k===3?.14:1.1,cream);
+                  const n=Math.ceil((b-a)/4),post=k===3?.14:1.1;
+                  // End posts terminate flush with the bulkhead, clear of the landing.
+                  for(let i=0;i<=n;i++){
+                    const center=a+(b-a)*i/n,lo=Math.max(center-post/2,a),hi=Math.min(center+post/2,b);
+                    block(x,y+1.77,(lo+hi)/2,.28,1.9,hi-lo,cream);
+                  }
                 }
               }
               if(!k)block(sign*6.24,y+1.7,32,9.4,3.4,.23,cream);
@@ -3591,10 +3613,25 @@ const sceneModule = (() => {
             if(!k){
               block(0,y+2.97,32,3.18,.86,.23,ink);
               faceText(label,0,y+2.96,31.86,3.21);
+            }else if(k<3){
+              // Three clear metres between the jambs, flush with the landing.
+              const doorX=portEscape.entry;
+              for(const side of [-1,1]){
+                block(doorX+side*1.58,y+1.3,32,.16,2.6,.26,navy);
+                trim(doorX+side*1.58,y+.52,32,.18,1.04,.28,yellow);
+              }
+              block(doorX,y+3,32,3.32,.8,.25,navy);
+              faceText(label,doorX,y+3,31.86,3.08);
+              faceText('EXIT',doorX,y+3,32.14,2.05,0);
+              block(-4.57,y+1.7,32,6.04,3.4,.22,cream);
+              trim(-4.57,y+1.06,31.875,6.04,.24,.04,navy);
+              block(4.65,y+.62,32,12.4,1.24,.22,snow);
+              block(4.65,y+3.06,32,12.4,.68,.22,snow);
+              for(let i=0;i<=4;i++)block(-1.25+2.95*i,y+1.98,32,.6,1.48,.24,navy);
             }else{
               block(0,y+.41,32,21.71,.82,.22,snow);
               block(0,y+3.07,32,21.71,.66,.22,cream);
-              for(let x=-10;x<=10;x+=2.5)block(x,y+1.77,32,k===3?.096:1.24,1.95,.24,navy);
+              for(let x=-10;x<=10;x+=2.5)block(x,y+1.77,32,.096,1.95,.24,navy);
               faceText(label,0,y+.48,31.86,5.9);
             }
             if(k===3){
@@ -3969,7 +4006,8 @@ const sceneModule = (() => {
         }
         for(let i=0;i<6;i++)for(const x of [-10.4,-6.4,6.4,10.4]){
           const z=[-54,-34,-21,-6.8,9,22][i];
-          if(z===9||x===-10.4&&(z===-54||z===-21||z===22))continue;
+          // Leave a full approach from the hatch and the port side to the escape stairs.
+          if(z===9||z===22&&x<0||x===-10.4&&(z===-54||z===-21))continue;
           const paints=['#bf542f','#456676','#a03e2c','#e1aa39','#247476','#e6e5d1'];
           for(let j=0;j<1+(i+Math.round(x+11))%3;j++){
             const y=deckTop+1.35+j*2.7;
@@ -4046,9 +4084,9 @@ const sceneModule = (() => {
         let seed=small?93:74;
         const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
         const pos=[],uv=[];
-        function face(a,b,c,d,u0=0,u1=1){
+        function face(a,b,c,d,u0=0,u1=1,v0=0){
           pos.push(...a,...b,...c,...a,...c,...d);
-          uv.push(u0,0,u1,0,u1,1,u0,0,u1,1,u0,1);
+          uv.push(u0,v0,u1,v0,u1,1,u0,v0,u1,1,u0,1);
         }
         function flush(map){
           const geo=new THREE.BufferGeometry();
@@ -4101,9 +4139,12 @@ const sceneModule = (() => {
           const [z0,x0]=stations[i-1],[z1,x1]=stations[i];
           const span=deckTop-.14;
           function edge(z,x,y){return [-wide*x*(.935+.067*y/span)-.02,y,z*len]}
-          const strips=!small&&i===3?[[z0,57.6/len],[60.4/len,z1]]:[[z0,z1]];
+          const side=!small&&i===3;
+          const strips=side?[[z0,57.6/len],[60.4/len,z1]]:[[z0,z1]];
+          // Keep the plating on its original slope with its original texture scale.
+          const base=side?span*(15.6/wide-.935)/.067:.02;
           for(const [u,v] of strips)
-            face(edge(u,x0,.02),edge(v,x1,.02),edge(v,x1,span),edge(u,x0,span),(u+1)/2,(v+1)/2);
+            face(edge(u,x0,base),edge(v,x1,base),edge(v,x1,span),edge(u,x0,span),(u+1)/2,(v+1)/2,(base-.02)/(span-.02));
         }
         flush(plating);
       }
@@ -8952,17 +8993,19 @@ function createMiniMap(solids,camera,patrol,service){
       if(k===-1){
         c.fillStyle='#e3bd63';c.fillRect(u(43.25),v(282.6),5.5*scale,5*scale);
       }
+      const {x:ex,z:ez,entry,half}=portEscape;
+      if(k===1||k===2){
+        const front=ez-2*half;
+        c.fillStyle='#285158';c.fillRect(u(front-13),v(298.4+entry+1.75),scale*(32-front),scale*3.5);
+      }
       for(const a of solids){
         if(a.highY<y+.29||a.lowY>y+1.86||a.hull.length<3||a.hull[0].x<282)continue;
         c.fillStyle='#9ab7b6';c.beginPath();for(const p of a.hull)c.lineTo(u(p.z),v(p.x));c.closePath();c.fill();
       }
-      if(k===1||k===2){
-        c.fillStyle='#285158';c.fillRect(u(51),v(290.3),scale*5,scale*4.1);
-      }
       if(k===3)for(const x of [313.8,287.4])c.fillRect(u(22),v(x),8*scale,4.4*scale);
-      for(const [x,z] of [[303,46.3],...(k<=0?[[298.4,-56]]:[]),...(k>=0&&k<=2?[[293.15,54]]:[])]){
-        c.fillStyle='#ffce70';c.fillRect(u(z-2),v(x+2.85),4*scale,1.65*scale);
-        for(const side of [-1,1])for(let i=0;i<6;i++)c.fillRect(u(z+side-.81),v(x-2.6+i*.7)-1.5,scale*1.62,3);
+      for(const [x,z,d] of [[303,46.3,1],...(k<=0?[[298.4,-56,1]]:[]),...(k>=0&&k<=2?[[298.4+ex,ez-13,half]]:[])]){
+        c.fillStyle='#ffce70';c.fillRect(u(z-2*d),v(x+2.85),4*d*scale,1.65*scale);
+        for(const side of [-1,1])for(let i=0;i<6;i++)c.fillRect(u(z+(side-.81)*d),v(x-2.6+i*.7)-1.5,scale*1.62*d,3);
       }
       c.fillStyle='#ffce70';
       if(k<0)for(let i=0;i<=10;i++)c.fillRect(u(-39),v(300.1+i*.81)-1.5,2*scale,3);
@@ -9328,13 +9371,14 @@ function createPatrol(T,scene,range,camera){
   for(let k=-2;k<=3;k++){
     const y=+(3.96+k*3.6).toFixed(2);
     if(k>0)shipLane(k,[[0,k===3?42:35],[0,55.6],[0,58.3],[0,60.3]]);
-    if(k>=0&&k<=2)levels.push([[298.4,45.3,y],[288.6,45.3,y],[288.6,53,y],[288.6,55,y]]);
-    for(const [x,z] of [[303,46.3],...(k<0?[[298.4,-56]]:k<2?[[293.15,54]]:[])]){
+    const {x:ex,z:ez,half,entry}=portEscape;
+    if(k===0)shipLane(0,[[-9,15.5],[-6.4,15.5],[-6.4,26.1],[entry,26.1],[entry,ez-half]]);
+    if(k===1||k===2)shipLane(k,[[0,35],[0,33.75],[entry,33.75],[entry,ez+half],...(k===1?[[entry,ez-half]]:[])]);
+    for(const [x,z,a,d] of [[303,46.3,298.4,1],...(k<0?[[298.4,-56,294,1]]:k<2?[[298.4+ex,ez-13,298.4+entry,half]]:[])]){
       if(k===3)continue;
-      const a=z<0?294:z===54?288.6:298.4;
       const h=+(y+3.6).toFixed(2),m=+(y+1.8).toFixed(2);
-      levels.push([[a,z-1,y],[x-2.85,z-1,y],[x+1.2,z-1,m],[x+2.025,z-1,m],
-        [x+2.025,z+1,m],[x+1.2,z+1,m],[x-2.85,z+1,h],[a,z+1,h]]);
+      levels.push([[a,z-d,y],[x-2.85,z-d,y],[x+1.2,z-d,m],[x+2.025,z-d,m],
+        [x+2.025,z+d,m],[x+1.2,z+d,m],[x-2.85,z+d,h],[a,z+d,h]]);
       if(z<0)levels.push([[298.4,-53,y],[294,-53,y],[294,-55,y],[294,-57,y]]);
     }
     if(k===0)levels.push([[298.4,-53,y],[294,-53,y],[294,-55,y]]);

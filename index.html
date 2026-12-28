@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!--rw-signature:oyf+RBliSqmfGI+MUaOhRj6MnvJh9BEJYp7vx6EQCY8bAr3yixa6scW25d5vJuNK94y/5tVVVQsVSJmHAZtPnA==-->
+<!--rw-signature:qUzGjOWPVjj2A7AkmAJukbCT4uuS5qsbmUwYzWFEUUwsuUWZjkOwhoYVDhNvY1iNWDMCyyMFi+Tr6xwiiJrOyA==-->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1b211f">
   <meta name="description" content="RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.">
-  <script type="application/json" id="rw-release">{"version":"5.4.1","zh-CN":"货轮外梯移到生活楼前端左舷，从前横廊进入 L2 和 L3。船尾内梯保留，驾驶室仍只通内梯。更新小地图和巡逻路线。抬高 B1、B2 舷侧管线和支架，修复贴墙行走、跳跃时的穿模。","en":"Moved the outside stairs to the forward port corner of the deckhouse. They now reach L2 and L3 via the forward passage. The aft interior stairs remain the only way up to the bridge. Updated the map and patrols. Raised pipes and brackets in B1 and B2 to prevent clipping while walking or jumping.","ru":"Наружный трап теперь у левого борта в передней части надстройки и ведёт в передний коридор L2 и L3. На мостик по-прежнему ведёт только внутренний кормовой трап. Обновлены мини-карта и маршруты патрулей. На B1 и B2 трубы и крепления подняты, чтобы камера не попадала внутрь них при ходьбе и прыжках."}</script>
+  <script type="application/json" id="rw-release">{"version":"5.4.2","zh-CN":"修复 B2 货舱楼梯和地下转角平台的栏杆穿透。低模和写实模式下，夜间未受光区域接近全黑，保留灯光、光束、海面倒影和靶面背光。切换画质时保持当前时段的光照。","en":"Fixed pass-through rails on B2 cargo stairs and lower landings. Unlit areas are near black at night in both presets. Lamps, beams, reflections on the water and backlit targets remain visible. Changing graphics keeps the current lighting.","ru":"Исправлены столкновения с перилами на трапе B2 и нижних площадках. В обоих режимах графики неосвещённые участки ночью почти чёрные. Видны фонари, лучи света, отражения на воде и подсвеченные мишени. При смене графики сохраняется текущее освещение."}</script>
   <title>RangeWorks · Tactical range</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23202623'/%3E%3Cpath d='m11 47 12-30h10L21 47zm16 0 12-30h10L37 47z' fill='%23eab655'/%3E%3C/svg%3E">
   <style>
@@ -616,7 +616,7 @@ const collisionModule = (() => {
     const {min, max} = template.box;
     const lowY = m[13] + m[1]*(m[1] < 0 ? max.x : min.x) + m[5]*(m[5] < 0 ? max.y : min.y) + m[9]*(m[9] < 0 ? max.z : min.z);
     const highY = m[13] + m[1]*(m[1] < 0 ? min.x : max.x) + m[5]*(m[5] < 0 ? min.y : max.y) + m[9]*(m[9] < 0 ? min.z : max.z);
-    if (highY <= FOOT && !surface?.coverOnly && !['metal','glass','lamp','marine','cellar','step'].includes(surface)) return null;
+    if (highY <= FOOT && !surface?.coverOnly && !['metal','glass','lamp','marine','cellar','step','banister'].includes(surface)) return null;
     const world = template.vertices.map(({x, y, z}) => ({
       x: m[0]*x + m[4]*y + m[8]*z + m[12],
       y: m[1]*x + m[5]*y + m[9]*z + m[13],
@@ -1161,11 +1161,13 @@ const sceneModule = (() => {
       texture.anisotropy = 4;
       return texture;
     }
-    function picture(texture, x,y,z, w,h, rx=0,ry=0, opacity=1) {
+    const outdoorTint=new THREE.Color(1,1,1),targetGlow=new THREE.Color(0,0,0);
+    function picture(texture, x,y,z, w,h, rx=0,ry=0, opacity=1,lit=false) {
       const material = new THREE.MeshBasicMaterial({
         map: texture, transparent: true, opacity, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       });
+      if(!lit&&y>=-.05&&x<282)material.color=outdoorTint;
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(w,h), material);
       plane.position.set(x,y,z);
       plane.rotation.set(rx,ry,0);
@@ -1225,6 +1227,7 @@ const sceneModule = (() => {
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
       geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       const terrain=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
+      terrain.material.color=outdoorTint;
       terrain.rotation.y=rotation;terrain.userData.mountain=true;lowWorld.push(terrain); root.add(terrain);
     }
     const highRidge=[16,23,27,21,31,26,17,22,33,30,39,32,26,24,29,33,28,20,26,22,32,36,31,23,18,23,29,17,21,13,22,18,16];
@@ -1476,7 +1479,7 @@ const sceneModule = (() => {
     const boardTexture=new THREE.CanvasTexture(boardCanvas);
     boardTexture.colorSpace=THREE.SRGBColorSpace;
     boardTexture.magFilter=THREE.NearestFilter;boardTexture.minFilter=THREE.LinearMipmapLinearFilter;
-    picture(boardTexture,boardX,boardY,boardZ+.325,11.94,3.19);
+    picture(boardTexture,boardX,boardY,boardZ+.325,11.94,3.19,0,0,1,true);
     let boardKey='';
     const modeNames={patrol:'modePatrol',free:'modeFree',timed:'modeTimed',reaction:'modeReaction'};
     function updateBoard(state={}) {
@@ -1687,13 +1690,17 @@ const sceneModule = (() => {
     const rangeHulls=collision.shapes.slice(rangeStart);
     // East depot and the pass through the ridge.
     const steel='#394d59', tread='#71848a', warning='#efab39';
-    function rail(x,y,z,length,alongZ){
+    // Keep the full stair assembly collidable on decks below world zero.
+    function banister(x,y,z,w,h,d,color,rz=0){
+      part('box',x,y,z,w,h,d,color,0,0,rz,true,'banister');
+    }
+    function rail(x,y,z,length,alongZ,member=box){
       const n=Math.ceil(length/3.1);
       for(let k=0;k<=n;k++){
         const u=length*(k/n-.5);
-        box(x+(alongZ?0:u),y+.5,z+(alongZ?u:0),.056,1,.056,steel);
+        member(x+(alongZ?0:u),y+.5,z+(alongZ?u:0),.056,1,.056,steel);
       }
-      for(const h of [.48,1])box(x,y+h,z,alongZ?.065:length,.065,alongZ?length:.065,h===1?warning:steel);
+      for(const h of [.48,1])member(x,y+h,z,alongZ?.065:length,.065,alongZ?length:.065,h===1?warning:steel);
     }
     // Surface strips leave two real stair openings above the service gallery.
     function pavement(x0,x1,z0,z1,tint){
@@ -1927,7 +1934,7 @@ const sceneModule = (() => {
         for(const sign of [-1,1]){
           const edge=z+sign*(width/2-.11);
           for(const [off,thick,w,col] of [[-.075,.205,.15,steel],[.48,.043,.047,steel],[1,.058,.062,warning]]){
-            part('box',cx,h-.06+off,edge,span,thick,w,col,0,0,angle,true,'banister');
+            banister(cx,h-.06+off,edge,span,thick,w,col,angle);
           }
         }
       }
@@ -1935,11 +1942,11 @@ const sceneModule = (() => {
         const edge=z+sign*(width/2-.11),n=Math.ceil(run/1.85);
         for(let k=0;k<=n;k++){
           const t=k/n,px=x+dir*run*t,h=y+rise*t;
-          box(px,h+.495,edge,.057,1.01,.057,steel);
+          banister(px,h+.495,edge,.057,1.01,.057,steel);
           paintedStripe(px,h+.056,edge,.095,.09,.095,'#222e39');
           part('cylinder',px,h-.075,edge+sign*.08,.06,.024,.06,'#adb6bb',halfPi,0,0,false,false);
         }
-        box(x,y+.023,edge,.32,.046,.28,steel);
+        banister(x,y+.023,edge,.32,.046,.28,steel);
       }
     }
     function trestle(x,z,top){
@@ -3450,13 +3457,13 @@ const sceneModule = (() => {
             stairs(cx+x+1.2,h-1.8,cz+z+half,-1,15,2*half-.06);
             block(x+2.025,y-1.89,z,1.65,.18,4*half,slate);
             for(const side of [-1,1]){
-              rail(cx+x+2.025,h-1.8,cz+z+side*edge,1.65,false);
+              rail(cx+x+2.025,h-1.8,cz+z+side*edge,1.65,false,banister);
               if(outside)continue;
               block(x+2.77,y-2.74,z+side*edge,.14,1.72,.14,ink);
               block(x+2.77,y-2.56,z+side*edge,.16,.18,.16,yellow);
               rail(cx+x,h,cz+z+side*2,5.7,false);
             }
-            rail(cx+x+2.77,h-1.8,cz+z,2*edge,true);
+            rail(cx+x+2.77,h-1.8,cz+z,2*edge,true,banister);
             if(!outside)rail(cx+x+2.85,h,cz+z,4,true);
             if(top)rail(cx+x-2.85,h,cz+z-half,2*half,true);
             if(outside)return;
@@ -4238,6 +4245,35 @@ const sceneModule = (() => {
         uniform float clock,detail;
         uniform vec4 ripples[16];uniform vec3 climate,solar,sailing;
         uniform sampler2D mirror;
+        uniform vec3 harborLamps[10];
+        float specularLobe(vec3 ray,vec3 delta){
+          float d2=dot(delta,delta);
+          float align=clamp(dot(ray,delta)*inversesqrt(max(.01,d2)),0.,1.);
+          // A narrow core and a broader, softer skirt on the moving wave normal.
+          float error=1.-align;
+          vec2 lobe=1./(1.+vec2(83.,448.)*error);
+          return dot(lobe*lobe,vec2(.34,1.08))/(1.+d2*.003);
+        }
+        vec3 glints(vec3 ray){
+          if(climate.x<=.001||p.x>291.)return vec3(0.);
+          const vec3 warm=vec3(1.,.60,.27),cold=vec3(.48,.73,1.);
+          vec3 reflected=warm*specularLobe(ray,harborLamps[0]-p);
+          for(int i=1;i<3;i++)reflected+=cold*specularLobe(ray,harborLamps[i]-p);
+          // Evaluate one deck light, the one nearest the reflected ray at the hull.
+          // The rail and deck lip hide these lamps close to the waterline.
+          vec3 source=p-vec3(sailing.x,0.,sailing.y);
+          if(ray.x>.035&&source.x<281.){
+            float t=(harborLamps[3].x-source.x)/ray.x;
+            float z=source.z+t*ray.z;
+            vec3 lamp=harborLamps[3];
+            for(int i=4;i<10;i++){
+              if(abs(harborLamps[i].z-z)<abs(lamp.z-z))lamp=harborLamps[i];
+            }
+            reflected+=warm*specularLobe(ray,lamp-source)*(1.-smoothstep(277.,281.,source.x));
+          }
+          return reflected*climate.x*(1.-smoothstep(279.,291.,p.x));
+        }
+        vec3 reflectedLamps;
         uniform mat4 projection;
         float hash(vec2 q){
           vec3 a=fract(q.xyx*vec3(.1031,.103,.0973));
@@ -4315,6 +4351,7 @@ const sceneModule = (() => {
           slope+=wake;
           vec3 n=normalize(vec3(-slope.x,1.,-slope.y)),eye=normalize(cameraPosition-p);
           vec3 ray=reflect(-eye,n);
+          reflectedLamps=glints(ray);
           float fres=.028+.91*pow(1.-clamp(dot(n,eye),0.,1.),4.7);
           vec3 reflection=mix(vec3(.54,.62,.65),vec3(.095,.22,.36),smoothstep(-.09,.7,ray.y));
           vec4 clip=projection*vec4(p,1.);
@@ -4370,6 +4407,7 @@ const sceneModule = (() => {
           vec3 n=normalize(vec3(-slope.x,1.,-slope.y)),eye=normalize(cameraPosition-p);
           float f=.065+.88*pow(1.-clamp(dot(n,eye),0.,1.),4.);
           vec3 ray=reflect(-eye,n);
+          reflectedLamps=glints(ray);
           vec3 sky=mix(vec3(.68,.77,.81),vec3(.13,.34,.58),smoothstep(-.05,.62,ray.y));
           vec4 clip=projection*vec4(p,1.);
           vec2 uv=.5+.5*clip.xy/max(.01,clip.w)+slope*vec2(.14,.31);
@@ -4407,7 +4445,7 @@ const sceneModule = (() => {
             gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.75,.86,.89),froth*.65);
             gl_FragColor.rgb+=vec3(0.,.038,.027)*flow*(1.-smoothstep(.2,1.9,edgeDist));
           }
-          gl_FragColor.rgb*=mix(vec3(1.),vec3(.22,.35,.46),climate.x)*(1.-.28*climate.y);
+          gl_FragColor.rgb*=mix(vec3(1.),vec3(.004,.008,.016),climate.x)*(1.-.28*climate.y);
           // Use the displaced ocean's own coordinates so crests cannot clip the rings.
           if(detail<.5){
           float foamAlpha=0.;
@@ -4434,8 +4472,9 @@ const sceneModule = (() => {
               foamAlpha=max(foamAlpha,life*(1.-smoothstep(.04,.23+footprint,front)));
             }
           }
-          gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.90,.99),min(.82,foamAlpha));
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.90,.99),min(.82,foamAlpha)*(1.-.95*climate.x));
           }
+          gl_FragColor.rgb+=reflectedLamps;
           #include <colorspace_fragment>
         }`
     });
@@ -5199,15 +5238,21 @@ const sceneModule = (() => {
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),v.normalize());
       shafts.push({p,h,r,dx,dz,cold,id:shafts.length,mesh,baked:false});
     }
+    // One quay lamp, two seaward floodlights and the seven port deck fixtures.
+    const harborLamps=[streetLamps.find(m=>m.position.x===251).position];
+    seaShader.uniforms.harborLamps={value:harborLamps};
     for(const m of streetLamps)shaft(m,5.76,4.24);
     for(const z of [-34,9]){
       shaft(flood(249,18.94,z+3.78,true),19.5,6.4,-10,6,true);
-      shaft(flood(268,18.94,z-3.78,true),21,7.5,5,-6,true);
+      const seaward=flood(268,18.94,z-3.78,true);
+      harborLamps.push(seaward.position);
+      shaft(seaward,21,7.5,5,-6,true);
     }
     for(const z of [-69,-48,-32,-5,12,36,55]){
       part('cylinder',283.1,6.87,z,.12,5.82,.12,steel,0,0,0,false,false);
       part('box',283.85,9.76,z,1.55,.125,.17,steel,0,0,0,false,false);
       const lamp=flood(284.6,9.61,z,false);streetLamps.push(lamp);shaft(lamp,5.65,4.15,1.33);
+      harborLamps.push(lamp.position);
     }
     // Shadow atlas work is spread over frames, with the four gantry lights first.
     // Keep the previous tile active while a replacement is being surveyed.
@@ -5231,6 +5276,8 @@ const sceneModule = (() => {
       workingBeam=null;cursor=0;
     }
     function lighting(camera,night,rain){
+      outdoorTint.setScalar(1-.997*night);
+      targetGlow.setScalar(night*(graphicsHigh?.24:.19));
       coolGlow.color.setHex(0xcbe7ff).multiplyScalar(.17+night*5);
       const now=performance.now(),smooth=THREE.MathUtils.smoothstep;
       for(const b of shafts){
@@ -5698,7 +5745,7 @@ const sceneModule = (() => {
     return {
       stageTiles,lighting,releaseMirror(){mirror.dispose()},isolate,updateBoard,reflectSea,portQuality,selectWorld,rescue,arrival:rescue.arrival,stepDoors,nearDoor,resetDoors,closeFreight,requestPassage,
       vaultHeight:collision.vaultHeight,headClear:collision.headClear,movePlayer: collision.move,
-      lightRig:{service,sky,sunlight,hemi,seaShader,lampMat,groundRain,beamUniforms},
+      lightRig:{service,sky,sunlight,hemi,seaShader,lampMat,groundRain,beamUniforms,targetGlow,outdoorTint,lightPool},
       solids:collision.shapes,blocked:collision.blocked,
       trace(ray,distance){
         const hit=collision.trace(ray,distance);
@@ -6435,7 +6482,16 @@ const weaponsModule = (() => {
         color:paint[key],roughness:['metal','edge','brass'].includes(key)?.34:.68,metalness:['metal','edge','brass'].includes(key)?.46:.035,
         emissive:paint[key],emissiveIntensity:.10,flatShading:true
       }));
-      cache.get(key).userData.weaponKey=key;return cache.get(key);
+      const m=cache.get(key);
+      if(!m.userData.weaponKey){
+        m.userData.weaponKey=key;
+        m.onBeforeCompile=shader=>{
+          shader.uniforms.rwClimate=range.lightRig.seaShader.uniforms.climate;
+          shader.fragmentShader='uniform vec3 rwClimate;\n'+shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=1.-.98*rwClimate.x;');
+        };
+      }
+      return m;
     }
     if (!camera.parent) scene.add(camera);
     const holder=new T.Group();
@@ -6499,10 +6555,13 @@ const weaponsModule = (() => {
         if(!mats[key].userData.finish){
           mats[key].userData.finish=true;
           mats[key].onBeforeCompile=shader=>{
-            shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+            shader.uniforms.rwClimate=range.lightRig.seaShader.uniforms.climate;
+            shader.fragmentShader='uniform vec3 rwClimate;\n'+shader.fragmentShader
+              .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=1.-.98*rwClimate.x;')
+              .replace('#include <opaque_fragment>',`
               float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
               float skyEdge=max(0.,normal.y*.65-normal.x*.35+.3);
-              outgoingLight+=vec3(.21,.26,.31)*rim*skyEdge+vec3(.012,.014,.017)*skyEdge;
+              outgoingLight+=(vec3(.21,.26,.31)*rim+vec3(.012,.014,.017))*skyEdge*(1.-.99*rwClimate.x);
               #include <opaque_fragment>`);
           };
         }
@@ -6525,6 +6584,7 @@ const weaponsModule = (() => {
           ctx.fillText(label,256,51,490);
           const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
           const decal=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true,opacity:.8,depthWrite:false}));
+          decal.material.color=range.lightRig.outdoorTint;
           decal.position.set(x,y,z);decal.rotation.y=angle;g.add(decal);
         }
         function rivet(x,y,z){
@@ -7251,6 +7311,9 @@ const targetsModule = (() => {
       shell.castShadow = true
       pivot.add(shell)
       const face = new THREE.Mesh(faceGeometry, makeFace(THREE, index + 1))
+      // Backlight the printed target faces, keeping the original scoring rings.
+      face.material.emissiveMap=face.material.map
+      face.material.emissive=range.lightRig.targetGlow
       face.position.z = 0.055
       shell.add(face)
       const plate = { spec, station, mount, pivot, indicator, face, state: 'up', age: 0, wake: 0, litAt: 0, fallFrom: 0 }
@@ -10506,9 +10569,10 @@ function createDetail(T,renderer,scene,camera,range){
   }
   drops.setAttribute('position',new T.BufferAttribute(coords,3));
   const rainfall=new T.LineSegments(drops,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{climate,service:range.lightRig.service},
+    transparent:true,depthWrite:false,uniforms:{climate,service:range.lightRig.service,
+      lampA:{value:range.lightRig.lightPool[0].position},lampB:{value:range.lightRig.lightPool[1].position}},
     vertexShader:`
-      uniform vec3 climate;
+      uniform vec3 climate,lampA,lampB;
       uniform vec2 service;
       varying float fade;
       void main(){
@@ -10518,6 +10582,8 @@ function createDetail(T,renderer,scene,camera,range){
         float tip=mod(float(gl_VertexID),2.);
         vec3 world=local+cameraPosition+speed*tip*.025;
         fade=(.1+.28*tip)*smoothstep(.7,2.2,length(local))*(1.-smoothstep(8.,14.,length(local)));
+        float lampDist=min(distance(world,lampA),distance(world,lampB));
+        fade*=1.-climate.x*(.19+.78*smoothstep(2.,10.,lampDist));
         vec2 localShip=world.xz-vec2(298.4,-4.);
         bool overHold=abs(localShip.x)<15.85&&world.z> -73.&&world.z<63.;
         bool belowHatch=abs(localShip.x)<3.45*service.y&&abs(localShip.y)<5.;
@@ -10530,7 +10596,7 @@ function createDetail(T,renderer,scene,camera,range){
   }));
   rainfall.frustumCulled=false;rainfall.visible=false;scene.add(rainfall);
   const col=n=>new T.Color(n),dawn=col(0xf49c61),dusk=col(0x77566c),moon=col(0x7496d5),storm=col(0x728798);
-  const haze=col(0x354668),blue=col(0x508ec5),white=col(0xe1ebfa),day=col(0xffead0),gold=col(0xffcf91);
+  const haze=col(0x0a101c),midnight=col(0x03060e),blue=col(0x508ec5),white=col(0xe1ebfa),day=col(0xffead0),gold=col(0xffcf91);
   const fogLow=col(0xbfd4e7),fogHigh=col(0xcfc1a9),upRay={origin:camera.position,direction:new T.Vector3(0,1,0)};
   const across=new T.Vector3(),vertical=new T.Vector3();
   function stabilizeSun(){
@@ -10564,13 +10630,16 @@ function createDetail(T,renderer,scene,camera,range){
     sun.position.y=(high?12:48)*(1-.64*sunset);
     solar.value.copy(sun.position).sub(sun.target.position).normalize();
     stabilizeSun();
-    sun.intensity=(high?4.25:2.32)*(1-.81*night)*(1-.72*rain)*(1-.34*sunset);
-    hemi.intensity=(high?.74:1.69)*(1-(high?.39:.54)*night)*(1-.16*rain);
+    // Fade only the global illumination. Local lamps, blasts and muzzle flashes
+    // keep their dynamic range and still illuminate the surfaces they reach.
+    const ambient=1-night;
+    sun.intensity=((high?4.25:2.32)*ambient+.018*night)*(1-.72*rain)*(1-.34*sunset);
+    hemi.intensity=((high?.74:1.69)*ambient+(high?.014:.009)*night)*(1-.16*rain);
     sun.color.copy(high?gold:day).lerp(dawn,sunset).lerp(moon,night).lerp(white,rain*.7);
-    scene.environmentIntensity=.64*(1-.65*night-.18*rain);
+    scene.environmentIntensity=.64*ambient*(1-.18*rain)+.004*night;
     scene.fog.color.copy(high?fogHigh:fogLow).lerp(dusk,.55*sunset).lerp(storm,rain).lerp(haze,night);
     scene.fog.density=(high?.0084:.0065)+.0034*rain;
-    originalSky.uniforms.zenith.value.copy(blue).lerp(storm,rain).lerp(dusk,.46*sunset).multiplyScalar(1-.92*night);
+    originalSky.uniforms.zenith.value.copy(blue).lerp(storm,rain).lerp(dusk,.46*sunset).lerp(midnight,night);
     originalSky.uniforms.horizon.value.copy(white).lerp(dawn,sunset).lerp(storm,rain).lerp(haze,night);
   }
   const originalSky=sky.material,swaps=[],clock={value:0};
@@ -10615,8 +10684,11 @@ function createDetail(T,renderer,scene,camera,range){
         float n=texture2D(grain,uv).r*.65+texture2D(grain,uv*2.4).r*.26+texture2D(grain,uv*7.).r*.09;
         col=mix(col,mix(vec3(.163,.196,.242),vec3(.835,.72,.62),smoothstep(.49,.7,n)),smoothstep(.432,.618,n)*smoothstep(.025,.18,h));
         col=mix(col,vec3(.136,.19,.24)*(.56+n),climate.y*.91);
-        col=mix(col,vec3(.018,.034,.079)*(1.65-h+.35*n),climate.x);
-        col+=mix(vec3(1.,.75,.44),vec3(.35,.53,.95),climate.x)*(1.-.93*climate.y)*(1.-.89*climate.x)*(.36*pow(a,8.)+1.12*pow(a,95.)+2.55*pow(a,1400.)+5.4*smoothstep(.99954,.99993,a));
+        col=mix(col,vec3(.0018,.0035,.008)*(1.18-h+.42*n)*(1.-.25*climate.y),climate.x);
+        float disc=smoothstep(.99954,.99993,a);
+        vec3 sunlight=vec3(1.,.75,.44)*(.36*pow(a,8.)+1.12*pow(a,95.)+2.55*pow(a,1400.)+5.4*disc);
+        vec3 moonlight=vec3(.52,.68,1.)*(.008*pow(a,320.)+.035*pow(a,2500.)+.59*disc);
+        col+=mix(sunlight,moonlight,climate.x)*(1.-.93*climate.y);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`
@@ -10631,6 +10703,7 @@ function createDetail(T,renderer,scene,camera,range){
         const weapon=!!m.userData.weaponKey,freighter=!!m.userData.freighter;
         const mat=m.isMeshStandardMaterial?m.clone():new T.MeshStandardMaterial({color:m.color,map:m.map,side:m.side,flatShading:false,roughness:.81,metalness:.06});
         mat.envMapIntensity=weapon?.92:.42;
+        if(m.emissive===range.lightRig.targetGlow)mat.emissive=m.emissive;
         if(weapon){
           mat.emissiveIntensity=.025;
           if(['metal','edge','carbon','brass'].includes(m.userData.weaponKey)){mat.metalness=.68;mat.roughness=.31}
@@ -10916,7 +10989,7 @@ function createDetail(T,renderer,scene,camera,range){
           }
         }
         float phase=pow(max(dot(dir,solar),0.),4.);
-        vec3 col=base*(1.-.043*ao)+bright*.038+vec3(1.,.78,.51)*(1.-.93*climate.x)*(1.-.82*climate.y)*lit*.00018*len*(.26+phase*3.3);
+        vec3 col=base*(1.-.043*ao)+bright*.038+vec3(1.,.78,.51)*(1.-climate.x)*(1.-.82*climate.y)*lit*.00018*len*(.26+phase*3.3);
         if(climate.x>.001)col+=portLight(viewWorld[3].xyz,dir,length(world-viewWorld[3].xyz),jitter);
         col=max(col*vec3(.92,.94,.98),(col-.16)*1.09+.16);
         col*=1.-.29*dot(tex-.5,tex-.5);
@@ -10950,14 +11023,11 @@ function createDetail(T,renderer,scene,camera,range){
     for(const swap of swaps)swap();
     range.selectWorld(enabled);range.portQuality?.(enabled);range.jetQuality(enabled);
     scene.environment=enabled?env:null;
-    scene.environmentIntensity=.64;
     sky.material=enabled?detailSky:originalSky;
-    sun.intensity=enabled?4.25:2.32;
-    hemi.intensity=enabled?.74:1.69;
-    sun.color.setHex(enabled?0xffcf91:0xffead0);
     sun.shadow.radius=enabled?2.4:1.55;
-    scene.fog.density=enabled?.0084:.0065;
-    scene.fog.color.setHex(enabled?0xcfc1a9:0xbfd4e7);
+    // The scope and mirrors can render before the next animation tick.
+    // Apply current time and weather immediately, even during a paused swap.
+    atmosphere();
     if(!enabled&&rt){rt.setSize(1,1);pool.setSize(1,1)}
   }
   return {set,async prepare(report,weapons,grenade){
@@ -10966,10 +11036,9 @@ function createDetail(T,renderer,scene,camera,range){
       await range.stageTiles(renderer,report);
       build();await report(52);
     }
+    range.focus(camera.position.x,camera.position.z);
     set(true);
     await report(66);
-    range.focus(camera.position.x,camera.position.z);
-    atmosphere();
     weapons.update(0);
     await report(72);
     // Upload off-camera signs and ship detail now, not on the first turn.

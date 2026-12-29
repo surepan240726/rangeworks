@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!--rw-signature:qUzGjOWPVjj2A7AkmAJukbCT4uuS5qsbmUwYzWFEUUwsuUWZjkOwhoYVDhNvY1iNWDMCyyMFi+Tr6xwiiJrOyA==-->
+<!--rw-signature:zmGPm+2lsyC5gmnUlcU+izkdP6Ryq+2KBYDb3dU+YN+BLdVfGhhajZaNSlzg5Wh8DrKXSF3xiNALxMrlURc5uA==-->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1b211f">
   <meta name="description" content="RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.">
-  <script type="application/json" id="rw-release">{"version":"5.4.2","zh-CN":"修复 B2 货舱楼梯和地下转角平台的栏杆穿透。低模和写实模式下，夜间未受光区域接近全黑，保留灯光、光束、海面倒影和靶面背光。切换画质时保持当前时段的光照。","en":"Fixed pass-through rails on B2 cargo stairs and lower landings. Unlit areas are near black at night in both presets. Lamps, beams, reflections on the water and backlit targets remain visible. Changing graphics keeps the current lighting.","ru":"Исправлены столкновения с перилами на трапе B2 и нижних площадках. В обоих режимах графики неосвещённые участки ночью почти чёрные. Видны фонари, лучи света, отражения на воде и подсвеченные мишени. При смене графики сохраняется текущее освещение."}</script>
+  <script type="application/json" id="rw-release">{"version":"5.5.0","zh-CN":"新增独立的降雨和黑夜调试开关，长按恢复自动天气。室外敌人夜间使用手电搜索，掩体可挡光。优化远处灯光、应急照明、室内挡雨、声音传播、滑铲和货轮离港。","en":"Separate rain and night controls. Hold either to resume automatic weather. Outdoor patrols search with flashlights at night and cover blocks their beams. Improved distant lights, emergency lighting, shelter, acoustics, slides and ship departures.","ru":"Дождь и ночь переключаются отдельно. Удерживайте любую кнопку для возврата к автоматической погоде. Ночью патрули ищут игрока с фонарями. Укрытия блокируют луч. Улучшены освещение вдали, аварийный свет, защита от дождя, акустика, подкат и отход судна."}</script>
   <title>RangeWorks · Tactical range</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23202623'/%3E%3Cpath d='m11 47 12-30h10L21 47zm16 0 12-30h10L37 47z' fill='%23eab655'/%3E%3C/svg%3E">
   <style>
@@ -447,7 +447,25 @@ body.crash[data-state=playing] #survival{display:flex!important;align-items:cent
 body:not([data-state=playing]) #secondaryTask,body:not([data-state=playing]) #dispatch,body:not([data-state=playing]) #damageMask{display:none}
 body{grid-template-rows:minmax(0,1fr)}
 #gear{position:absolute;right:max(10px,env(safe-area-inset-right));top:8px;z-index:6;width:36px;height:36px;background:#13221f73;border-radius:50%;touch-action:none}
-body .score-hud{right:56px;pointer-events:none}
+#weather-tools{position:absolute;right:calc(max(10px,env(safe-area-inset-right)) + 42px);top:8px;z-index:6;display:flex;gap:6px}
+#weather-tools button{width:36px;height:36px;border-radius:50%;background:#13221fad;border:1px solid #edf0d952;color:#f2f5eb;transition:background-color .2s,color .2s}
+#weather-tools button[aria-pressed=true]{color:#22281b;background:#efbc62;border-color:#ffe2a4}
+#weather-tools button:hover{border-color:#fff3c9}
+#weather-tools svg{width:19px;height:19px}
+#weather-tools kbd{display:none}
+@media(pointer:fine){
+ #weather-tools kbd{display:block;position:absolute;top:37px;font-size:9px;color:#ecebdc;background:#0f1d19a6;border-color:#e4edcf33}
+}
+body .score-hud{right:calc(max(10px,env(safe-area-inset-right)) + 128px);pointer-events:none}
+@media(max-width:900px),(pointer:coarse){
+ #weather-tools{flex-direction:column;top:50px;right:max(10px,env(safe-area-inset-right))}
+ #weather-tools kbd{display:none}
+ body .score-hud{right:calc(max(10px,env(safe-area-inset-right)) + 46px)}
+}
+@media(max-width:530px){
+ #weather-tools{flex-direction:row;top:8px;right:calc(max(10px,env(safe-area-inset-right)) + 42px)}
+}
+body:is([data-state=inserting],[data-state=departing],[data-state=boarding]) #weather-tools{display:none}
 @media(max-width:530px){body .score-hud{top:50px;right:9px}}
 #layout-editor{background:#101a19f5}
 #layout-editor header{height:76px;flex-wrap:wrap;align-content:center}
@@ -466,6 +484,14 @@ body .score-hud{right:56px;pointer-events:none}
 <body data-state="ready" style="visibility:hidden">
   <main class="viewport" id="viewport" aria-label="3D range">
     <button id="gear" class="icon-btn" data-open="settings" aria-label="Settings" title="Settings"><span data-icon="settings"></span></button>
+    <div id="weather-tools">
+      <button id="weather-rain" type="button" class="icon-btn" aria-pressed="false" aria-label="Rain" aria-keyshortcuts="Y">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14a4 4 0 0 1 0-8 6.3 6.3 0 0 1 12 1 3.6 3.6 0 0 1 1 7.1M9 12l-2 5m7-5-3 8m7-3-2 5"/></svg><kbd>Y</kbd>
+      </button>
+      <button id="weather-night" type="button" class="icon-btn" aria-pressed="false" aria-label="Night" aria-keyshortcuts="N">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14a9 9 0 1 1-11-11 9 9 0 0 0 11 11Z"/><path d="M17 2.5v6M14 5.5h6"/></svg><kbd>N</kbd>
+      </button>
+    </div>
     <canvas id="world" tabindex="0" aria-label="3D shooting area, Activate to train"></canvas>
     <div id="survival"><i>↑</i><b></b></div>
     <div class="screen-shade"></div>
@@ -725,9 +751,9 @@ const collisionModule = (() => {
       }
     }
 
-    function nearby(x, z, dx, dz, includeCover=false) {
-      const xMin = x + Math.min(0, dx) - RADIUS, xMax = x + Math.max(0, dx) + RADIUS;
-      const zMin = z + Math.min(0, dz) - RADIUS, zMax = z + Math.max(0, dz) + RADIUS;
+    function nearby(x, z, dx, dz, includeCover=false, pad=RADIUS) {
+      const xMin = x + Math.min(0, dx) - pad, xMax = x + Math.max(0, dx) + pad;
+      const zMin = z + Math.min(0, dz) - pad, zMax = z + Math.max(0, dz) + pad;
       const left = Math.floor(xMin/CELL), right = Math.floor(xMax/CELL);
       const near = Math.floor(zMin/CELL), far = Math.floor(zMax/CELL);
       const candidates = new Set();
@@ -926,22 +952,31 @@ const collisionModule = (() => {
       }
       return hit;
     }
-    function trace(ray,distance){
+    // All rays in a beam share one broad-phase query. The actual hit test
+    // still uses each object's convex footprint, height and current door pose.
+    function lightCandidates(o,d,range,pad){
+      const list=nearby(o.x,o.z,d.x*range,d.z*range,true,pad);
+      const low=o.y+Math.min(0,d.y*range)-pad,high=o.y+Math.max(0,d.y*range)+pad;
+      for(const shape of list)if(shape.highY<low||shape.lowY>high)list.delete(shape);
+      return list;
+    }
+    function trace(ray,distance,candidates,scratch){
       const {origin:o,direction:d}=ray;
-      const result={distance,normal:null,water:false};
+      const result=scratch||{};
+      result.distance=distance;result.normal=null;result.water=false;
       if(d.y<-EPS)for(const y of [0,-1.18,-3.36]){
         const t=(y-o.y)/d.y;
         if(t<0||t>result.distance)continue;
         const x=o.x+d.x*t,z=o.z+d.z*t;
         if(y===-1.18?inSea(x,z):!inSea(x,z)&&baseHeight(x,z,o.y)===y){
-          result.distance=t;result.normal=d.clone().set(0,1,0);result.water=y===-1.18;
+          result.distance=t;result.normal=(result.vector||d.clone()).set(0,1,0);result.water=y===-1.18;
         }
       }
-      blocked(ray,result.distance,result);
+      blocked(ray,result.distance,result,false,candidates);
       return result;
     }
-    function blocked({origin:o,direction:d},distance,result,skipLeaves=false){
-      for(const shape of nearby(o.x,o.z,d.x*distance,d.z*distance,true)){
+    function blocked({origin:o,direction:d},distance,result,skipLeaves=false,candidates){
+      for(const shape of candidates||nearby(o.x,o.z,d.x*distance,d.z*distance,true)){
         if(skipLeaves&&shape.leaf)continue;
         let lo=0,hi=distance,nx=0,ny=-Math.sign(d.y),nz=0;
         if(Math.abs(d.y)<EPS){
@@ -964,7 +999,7 @@ const collisionModule = (() => {
           if(lo<result.distance){
             result.distance=lo;result.water=false;result.surface=shape.surface;result.fragile=shape.breakable?shape:null;
             result.anchor=shape.anchor;result.release=shape.release;
-            result.normal=d.clone().set(nx,ny,nz);
+            result.normal=(result.vector||d.clone()).set(nx,ny,nz);
             if(!result.normal.lengthSq())result.normal.copy(d).negate();
           }
         }
@@ -987,7 +1022,7 @@ const collisionModule = (() => {
       shape.zMin=a[0].z=a[1].z=z-d/2;shape.zMax=a[2].z=a[3].z=z+d/2;
       shape.lowY=y;shape.highY=y+h;
     }
-    return {vaultHeight,headClear,add, move, sphereContact, blocked, shapes,trace,swing,freight};
+    return {vaultHeight,headClear,add, move, sphereContact, blocked, shapes,trace,swing,freight,lightCandidates};
   }
 
   return { createRangeCollision };
@@ -1045,6 +1080,16 @@ const patrolBlocks=[[45,-37],[64,-37],[45,-13],[64,-13],[83,-13],[45,11],[64,11]
 // scene.js
 const halls=[[72,64],[139,-66],[165,50],[184,-76],[226,-76],[101,-37],[141,11],[164,-36],[201,12],[240,-37]];
 const hallMask=p=>'('+halls.map(([x,z])=>'all(lessThan(abs('+p+'.xz-vec2('+x+'.,'+z+'.)),vec2(5.12,5.91)))').join('||')+')';
+// Use the same room boundaries for vision, sound and exposure.
+function roomAt(x,y,z){
+  if(dryHold(x,z)){
+    if(y<3.9)return 3;
+    if(z>19&&z<51&&Math.abs(x-298.4)<10.8&&y<18.3)return 4;
+  }
+  if(y<0&&((x>60&&x<96&&z> -43.7&&z< -28.4)||(x>82.56&&x<98&&z>=-28.7&&z< -21.3)))return 2;
+  if(y<5.99&&y>-.12)for(const [cx,cz] of halls)if(Math.abs(x-cx)<5.12&&Math.abs(z-cz)<5.91)return 1;
+  return 0;
+}
 const sceneModule = (() => {
   const { createRangeCollision } = collisionModule;
 
@@ -1108,12 +1153,13 @@ const sceneModule = (() => {
     const surface = new THREE.MeshLambertMaterial({color: 0xffffff, flatShading: true});
     const lowWorld=[],pines=[];let finishKind;
     const batches = new Map();
-    // Moorings and gangway are released as a separate batch during the exit shot.
+    // Give each moving part of the accommodation ladder its own pivot.
     let mount='';
-    const fixturesAfloat=[],moored=[];
+    const fixturesAfloat=[],moored=[],deckLights=[];
+    let castOff=0;
     function attach(mesh,mount){
       if(mount==='hull')fixturesAfloat.push(mesh);
-      if(mount==='line')moored.push(mesh);
+      else if(mount){mesh.userData.rig=mount;moored.push(mesh)}
     }
     const trainingProps=[];
     let inRange=false,isolated=false;
@@ -1377,7 +1423,7 @@ const sceneModule = (() => {
           vec2 paint=1.-smoothstep(vec2(.022,.437)-aa,vec2(.022,.437)+aa,abs(mark));
           float pigment=paint.x*paint.y*smoothstep(.54,.77,lane.a)*(.61+.34*grain);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.64,.34),pigment);
-          if(!${hallMask("vec3(groundXZ.x,0.,groundXZ.y)")})diffuseColor.rgb*=1.-groundRain*(.09+.19*grain+.12*(1.-toRoad));
+          if(!${hallMask("vec3(groundXZ.x,0.,groundXZ.y)")}&&!(abs(groundXZ.x)<11.14&&abs(groundXZ.y-14.1)<6.38))diffuseColor.rgb*=1.-groundRain*(.09+.19*grain+.12*(1.-toRoad));
         `);
         if(high)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',
           THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )',
@@ -1501,13 +1547,19 @@ const sceneModule = (() => {
     }
     updateBoard();
 
+    // Shared footprints in metres for the ship, the working cranes and the port yard.
+    const iso={width:2.438,height:2.59,short:6.058,long:12.192};
     // ISO-style storage containers, with corrugated walls, cast corner blocks and door hardware.
     function container(cx,baseY,cz,length,angle,scheme,ident) {
       const [paint,shade,highlight]=scheme;
       const width=3.04,height=3.07;
+      // Scale the whole assembly including its door gear into the shipping envelope.
+      const freight=length===iso.short||length===iso.long;
+      const scaleX=freight?length/(length+.5):1,sy=freight?iso.height/height:1,scaleZ=freight?iso.width/(width+.28):1;
       const point=(x,z)=>[cx+x*Math.cos(angle)+z*Math.sin(angle),cz-x*Math.sin(angle)+z*Math.cos(angle)];
       function block(x,y,z,w,h,d,color){
-        const [worldX,worldZ]=point(x,z);
+        const [worldX,worldZ]=point(x*scaleX,z*scaleZ);
+        y*=sy;w*=scaleX;h*=sy;d*=scaleZ;
         finishKind='rust_coarse_01';box(worldX,baseY+y,worldZ,w,h,d,color,0,angle);finishKind=null;
       }
       block(0,height/2,0,length,height,width,paint);
@@ -1531,8 +1583,8 @@ const sceneModule = (() => {
         }
         block(end*(length/2+.08),.12,0,.16,.19,width+.10,shade);
       }
-      const [sx,sz]=point(-length*.16,width/2+.105);
-      picture(lettering(ident,'#e6e1bc',null,'RANGE  LOGISTICS'),sx,baseY+height*.58,sz,length*.36,.95,0,angle);
+      const [sx,sz]=point(-length*.16*scaleX,(width/2+.105)*scaleZ);
+      picture(lettering(ident,'#e6e1bc',null,'RANGE  LOGISTICS'),sx,baseY+height*.58*sy,sz,length*.36*scaleX,.95*sy,0,angle);
     }
     const olive=['#6b754d','#5d6847','#838a5e'];
     const ochre=['#ad8e5a','#9b7a49','#c0a16e'];
@@ -1745,9 +1797,10 @@ const sceneModule = (() => {
         sub(x,-2.72,-25+sign*2.9,1.44,1.28,.8,'#334c5a');
       }
     }
+    const tunnelLights=[];
     for(const x of [84,88,92,96]){
       const panel=new THREE.Mesh(new THREE.BoxGeometry(.48,.06,3.6),new THREE.MeshBasicMaterial({color:0xceffff}));
-      panel.position.set(x,-.33,-25);root.add(panel);
+      panel.position.set(x,-.33,-25);root.add(panel);tunnelLights.push(panel);
     }
     for(const [x,z] of [[86,-23.6],[93,-26.35]]){
       sub(x,-2.22,z,1.48,2.28,1.18,'#253947');
@@ -2221,8 +2274,8 @@ const sceneModule = (() => {
       [202,-10,.18,rust,13,1],[204.6,-16,.25,jade,14,0],[225,-40,.6,blue,15,1]
     ]){
       if(id===2||id===5)continue;
-      container(x,0,z,8.4,angle,scheme,'P / '+id);
-      if(stack)container(x,3.08,z,8.4,angle,id%2?pale:rust,'SEAWAY');
+      container(x,0,z,iso.short,angle,scheme,'P / '+id);
+      if(stack)container(x,iso.height,z,iso.short,angle,id%2?pale:rust,'SEAWAY');
     }
     // Paired cargo doors. Hinges and collision volumes follow the same pose.
     const doors=[],doorBox=new THREE.BoxGeometry(),doorPaint=new Map();
@@ -2558,7 +2611,7 @@ const sceneModule = (() => {
       passage(93,-92,0,'#617984');passage(150,29,halfPi,'#397577');
       passage(180,-49,0,'#b65239');passage(217,25,0,'#397577');
       for(const [x,z,a,scheme] of [[74,-56,halfPi,olive],[50,-103,0,rust],[135,74,0,blue],[155,-104,0,ochre],[196,-76,halfPi,rust],[214,-70,0,jade],[227,-99,0,blue],[159,24,0,jade],[175,27,halfPi,rust],[207,27,halfPi,blue],[230,29,0,rust]]){
-        container(x,0,z,8,a,scheme,'RW');
+        container(x,0,z,x>=150?iso.short:8,a,scheme,'RW');
       }
     }
     const roadLayout=surveyRoads();
@@ -2600,7 +2653,7 @@ const sceneModule = (() => {
         }
       }
       if(z===-1)seaFence(268.2,z,4,true);
-      else {mount='line';accommodationLadder();mount=''}
+      else {accommodationLadder();mount=''}
       for(let x=256.45;x<268.2;x+=.5)paintedStripe(x,.006,z,.47,.012,3.8,x%1>.5?'#99866a':'#a39278');
       for(const side of [-1,1])paintedStripe(262.2,.015,z+side*1.77,12,.014,.075,portGold);
     }
@@ -2615,14 +2668,18 @@ const sceneModule = (() => {
     }
     function accommodationLadder(){
       const alloy='#b4c5c5',rubber='#1e303c',line='#e4dfc4';
-      // Shore end can slide on twin wheels. The landing hangs from the davit.
+      // The dock brow hinges at its shore end. Its outer rollers rest on the lower landing.
+      mount='brow';
       part('box',273.6,-.09,-25,11,.18,2.74,steel,0,0,0,true,'metal');
+      mount='landing';
       part('box',280.7,-.11,-25,3.2,.22,2.76,tread,0,0,0,true,'metal');
-      deck(280.75,3.96,-13,3.3,2.76);
       rail(282.27,0,-25,2.76,true);
       rail(280.7,0,-26.32,3.2,false);
+      mount='hull';
+      deck(280.75,3.96,-13,3.3,2.76);
       rail(280.75,3.96,-11.69,3.3,false);
       rail(279.13,3.96,-13,2.76,true);
+      mount='brow';
       for(const sign of [-1,1]){
         const edge=-25+sign*1.32;
         rail(273.6,0,edge,11,false);
@@ -2635,6 +2692,7 @@ const sceneModule = (() => {
         }
       }
       for(let i=0;i<28;i++)paintedStripe(268.31+i*.4,.008,-25,.052,.016,2.4,alloy);
+      mount='ladder';
       const slope={ramp:{alongZ:true,z:-23.62,y:0,dir:1,run:9.24,rise:3.96}};
       const pitch=.28,angle=-Math.atan2(.12,pitch);
       for(let i=0;i<33;i++){
@@ -2657,14 +2715,18 @@ const sceneModule = (() => {
       }
       rigging([278.51,-.43,-23.62],[278.51,3.53,-14.38],.046,line);
       for(const z of [-25.98,-14.05]){
+        mount='hull';
         const high=z>-15;
         const foot=high?3.96:0;
         box(283.12,5.4,z,.26,2.88,.27,alloy);
         box(281.25,6.84,z,4.02,.23,.26,portGold);
         rigging([283.12,5.91,z],[281.5,6.84,z],.145,steel);
+        if(!high)mount='landing';
         for(const x of [279.22,282.16])paintedStripe(x,foot-.11,z,.24,.32,.22,portGold);
         for(const x of [279.22,282.16]){
+          if(!high)mount='hoist';
           rigging([x,foot,z],[x,6.84,z],.047,alloy);
+          mount='hull';
           part('cylinder',x,6.81,z,.164,.14,.164,steel,halfPi,0,0,false,false);
         }
       }
@@ -2815,6 +2877,7 @@ const sceneModule = (() => {
     root.add(shoreProps);
     const shipLights=[],lobbyDoors=[];
     const holdLamps=new THREE.MeshBasicMaterial({color:0xd5f3ff});
+    const emergencyLamps=new THREE.MeshBasicMaterial({color:0xd5f3ff});
     function vessel(cx,cz,small){
       const positions=[],colors=[];
       const rgb=new THREE.Color(),v=new THREE.Vector3(),cube=geometries.box;
@@ -2874,8 +2937,10 @@ const sceneModule = (() => {
         const level=i=>deckTop+3.6*i;
         const tube=(x,y,z,r,h,c)=>part('cylinder',cx+x,seaLevel+y,cz+z,r,h,r,c,0,0,0,true,'metal');
         const light=(x,y,z,w,d)=>{
-          if(y>deckTop)paintedStripe(cx+x,seaLevel+y,cz+z,w,.05,d,'#fff7c2');
-          shipLights.push({position:new THREE.Vector3(cx+x,seaLevel+y,cz+z),w,d});
+          // Keep a sparse escape circuit at the stairs, cross-passages and side aisles.
+          const emergency=y<deckTop&&(Math.abs(x)<.1||Math.abs(z+51)<.1||
+            Math.abs(x)>11.9&&((z+56)%18===0||z===58)||x===-11.5&&z>42);
+          shipLights.push({position:new THREE.Vector3(cx+x,seaLevel+y,cz+z),w,d,emergency});
         };
         const faceText=(msg,x,y,z,w,dir=Math.PI)=>picture(lettering(msg,'#fff7e0',navy),cx+x,seaLevel+y,cz+z,w,.55,0,dir);
         // Bake fittings into the compartment meshes, with collision only on useful surfaces.
@@ -3068,31 +3133,31 @@ const sceneModule = (() => {
           }
           // Walk-through containers, staggered stacks and a low broken load.
           function crate(x,z,color,open=false,stack=false){
-            const w=3.24,h=2.64,d=8.2;
+            const {width:w,height:h,short:d}=iso;
             if(open){
               for(const s of [-1,1]){
-                block(x+s*1.55,y+h/2,z,.14,h,d,color);
-                block(x+s*1.57,y+h/2,z-4.68,.11,h,1.16,slate);
-                trim(x+s*1.5,y+1.14,z-4.68,.058,2.1,.08,aluminium);
+                block(x+s*(w/2-.055),y+h/2,z,.11,h,d,color);
+                block(x+s*(w/2-.055),y+h/2,z-d/2-.57,.11,h,1.14,slate);
+                trim(x+s*(w/2-.14),y+1.14,z-d/2-.57,.058,2.1,.08,aluminium);
               }
               block(x,y+h-.075,z,w,.15,d,color);
-              for(let i=-3;i<4;i++)trim(x,y+.012,z+i,2.96,.02,.92,'#886040');
-              light(x,y+2.46,z,.25,3);
+              for(let i=-2;i<=2;i++)trim(x,y+.012,z+i*1.19,w-.22,.02,1.17,'#886040');
+              light(x,y+h-.18,z,.25,3);
             }else block(x,y+h/2,z,w,h,d,color);
             const n=stack?2:1;
             if(stack)block(x,y+h*1.5,z,w,h,d,'#984638');
             for(let j=0;j<n;j++)for(const s of [-1,1]){
               const h0=y+j*h;
-              for(let i=-8;i<=8;i++)trim(x+s*1.63,h0+1.33,z+i*.46,.055,2.44,.112,j?red:ink);
+              for(let i=-8;i<=8;i++)trim(x+s*w/2,h0+h/2,z+i*.34,.055,h-.18,.112,j?red:ink);
               for(const t of [-1,1]){
-                trim(x+t*1.57,h0+1.32,z+s*4.08,.12,2.64,.12,slate);
-                if(!open||j)trim(x+t*.83,h0+1.32,z+s*4.13,.064,2.46,.048,aluminium);
+                trim(x+t*(w/2-.05),h0+h/2,z+s*(d/2-.04),.12,h,.12,slate);
+                if(!open||j)trim(x+t*.71,h0+h/2,z+s*(d/2+.025),.064,h-.18,.048,aluminium);
               }
-              trim(x,h0+2.59,z+s*4.1,3.22,.11,.08,ink);
+              trim(x,h0+h-.055,z+s*d/2,w,.11,.08,ink);
             }
             for(const s of [-1,1]){
-              rod([x+s*1.64,y+h*n,z-4],[x+s*2.06,y+.03,z-3.1],.038,yellow,true);
-              trim(x+s*2.06,y+.07,z-3.1,.29,.14,.33,gunmetal);
+              rod([x+s*w/2,y+h*n,z-d/2],[x+s*1.66,y+.03,z-2.1],.038,yellow,true);
+              trim(x+s*1.66,y+.07,z-2.1,.29,.14,.33,gunmetal);
             }
           }
           crate(-5.65,-28,'#cc622e',true,true);crate(5.3,-32,'#277378');
@@ -3145,7 +3210,8 @@ const sceneModule = (() => {
             faceText('LIGHTS',-10.8,y+1.86,54.32,1.47,0);
             const setPower=on=>{
               service.value.x=on?1:0;
-              holdLamps.color.setHex(on?0xd5f3ff:0xff5636);
+              holdLamps.color.setHex(on?0xd5f3ff:0x0d1317);
+              emergencyLamps.color.setHex(on?0xd5f3ff:0xff6542);
               lever.rotation.z=on?.52:-.52;
             };
             shipControl(cx-10.8,seaLevel+y+1.25,cz+54.56,
@@ -3420,7 +3486,7 @@ const sceneModule = (() => {
         for(const [quay,shipZ] of [[-46,-66],[19,61]]){
           for(const s of [-1,1]){
             const p=t=>[255.2+t*27.16,.49+t*3.93-1.24*Math.sin(Math.PI*t),quay+t*(shipZ-quay)+s*(.18+.23*t)];
-            mount='line';
+            mount=shipZ<0?'bowLine':'sternLine';
             for(let j=0;j<9;j++)rigging(p(j/9),p((j+1)/9),.084,'#d1bb93');
             rigging(p(1),[284.3,4.32,shipZ+.43*s],.084,'#d1bb93');
             mount='hull';
@@ -4012,19 +4078,24 @@ const sceneModule = (() => {
           }
         }
         for(let i=0;i<6;i++)for(const x of [-10.4,-6.4,6.4,10.4]){
-          const z=[-54,-34,-21,-6.8,9,22][i];
+          const z=[-54,-35.1,-20.95,-6.8,9,22][i];
           // Leave a full approach from the hatch and the port side to the escape stairs.
-          if(z===9||z===22&&x<0||x===-10.4&&(z===-54||z===-21))continue;
+          if(i===4||i===5&&x<0||x===-10.4&&(i===0||i===2))continue;
           const paints=['#bf542f','#456676','#a03e2c','#e1aa39','#247476','#e6e5d1'];
           for(let j=0;j<1+(i+Math.round(x+11))%3;j++){
-            const y=deckTop+1.35+j*2.7;
-            block(x,y,z,3.09,2.7,10.9,paints[(i+j+Math.round(x+11))%6]);
+            // The forward row keeps its original bow clearance. The final row
+            // uses short boxes so the aft cross-passage is never obstructed.
+            const {width:w,height:h}=iso,d=i===5?iso.short:iso.long;
+            const y=deckTop+h*(j+.5),mid=i===0?-59.45+d/2:z;
+            block(x,y,mid,w,h,d,paints[(i+j+Math.round(x+11))%6]);
             for(const f of [-1,1]){
-              block(x+f*1.42,y,z-5.49,.09,2.61,.12,snow);
-              for(let u=-5;u<=5;u+=.83)block(x+f*1.56,y,z+u,.031,2.56,.088,ink);
+              block(x+f*.76,y,mid-d/2-.026,.06,h-.12,.052,snow,false);
+              for(let u=-d/2+.28;u<d/2;u+=.7)block(x+f*w/2,y,mid+u,.03,h-.14,.088,ink,false);
             }
           }
         }
+        for(const s of [-1,1])block(s*10.97,19.21,32.7,.68,.17,.58,ink,false);
+        block(0,5.72,89.82,.1,1.12,.1,snow,false);
         block(0,deckTop+7.47,69,4.2,14.94,4,orange);
         block(0,deckTop+15.66,69,4.31,1.44,4.08,ink);
         for(const z of [-77,48]){
@@ -4207,12 +4278,13 @@ const sceneModule = (() => {
     for(const m of root.children.slice(beforeHull))if(m!==fleet[0].ship&&m!==fleet[0].reflection)afloat.add(m);
     root.add(afloat);fixturesAfloat.push(afloat);
     {
-      // A single lamp batch changes from working white to emergency red.
-      const lamps=shipLights.filter(l=>l.position.y<3.96);
-      const panels=new THREE.InstancedMesh(geometries.box,holdLamps,lamps.length);
       const matrix=new THREE.Matrix4();
-      lamps.forEach(({position,w,d},i)=>panels.setMatrixAt(i,matrix.makeScale(w,.05,d).setPosition(position)));
-      afloat.add(panels);
+      for(const material of [holdLamps,emergencyLamps,new THREE.MeshBasicMaterial({color:0xfff4d6})]){
+        const lamps=shipLights.filter(l=>(l.position.y>3.96?material!==holdLamps&&material!==emergencyLamps:material===(l.emergency?emergencyLamps:holdLamps)));
+        const panels=new THREE.InstancedMesh(geometries.box,material,lamps.length);
+        lamps.forEach(({position,w,d},i)=>panels.setMatrixAt(i,matrix.makeScale(w,.05,d).setPosition(position)));
+        afloat.add(panels);
+      }
     }
     const mirrorScene=new THREE.Scene(),mirror=new THREE.WebGLRenderTarget(512,320);
     for(const {reflection} of fleet)mirrorScene.add(reflection);
@@ -4775,26 +4847,73 @@ const sceneModule = (() => {
         return {quality:vehicleFinish(T,truck,'truck'),start,tick,reset};
       }
       const home=air.position.clone();
+      // The cinematic is non-interactive. Keep mission geometry fixed for the next round.
+      function release(t,duration){
+        const u=THREE.MathUtils.clamp(t/duration,0,1);
+        return u*u*(3-2*u);
+      }
+      function syncRig(){
+        const {x,y:z}=seaShader.uniforms.sailing.value;
+        const brow=release(castOff-.54,1.66)*1.32;
+        const a=release(castOff-1.16,1.69)*Math.atan2(3.96,9.24);
+        const c=Math.cos(a),s=Math.sin(a);
+        const lift=3.96*(1-c)+9.24*s,shift=9.24*(1-c)-3.96*s;
+        for(const mesh of fixturesAfloat)mesh.position.set(x,0,z);
+        for(const mesh of moored){
+          const rig=mesh.userData.rig;
+          mesh.visible=!graphicsHigh||!lowWorld.includes(mesh);
+          if(rig==='brow'){
+            mesh.rotation.z=brow;
+            mesh.position.set(268.1*(1-Math.cos(brow)),-268.1*Math.sin(brow),0);
+          }else if(rig==='ladder'){
+            mesh.rotation.x=a;
+            mesh.position.set(x,3.96*(1-c)-14.38*s,z-14.38*(1-c)-3.96*s);
+          }else if(rig==='landing'){
+            mesh.position.set(x,lift,z+shift);
+          }else if(rig==='hoist'){
+            const free=6.84-lift;
+            mesh.rotation.x=Math.atan2(-shift,free);
+            mesh.scale.y=Math.hypot(free,shift)/6.84;
+            mesh.position.set(x,lift-25.98*Math.sin(mesh.rotation.x),z+shift-25.98*(1-Math.cos(mesh.rotation.x)));
+          }else{
+            const bow=rig==='bowLine',u=release(castOff-(bow?1.45:1.86),1.61);
+            mesh.visible=mesh.visible&&u<1;
+            mesh.scale.setScalar(1-u);
+            mesh.position.set(282.36*u,4.42*u-.7*Math.sin(Math.PI*u),(bow?-66:61)*u);
+          }
+        }
+      }
       function translateVessel(x,z,speed){
+        const offset=seaShader.uniforms.sailing.value;
+        const dx=x-offset.x,dz=z-offset.y;
         fleet[0].ship.position.set(298.4+x,seaLevel,-13+z);
-        for(const m of fixturesAfloat)m.position.set(x,0,z);
-        for(const m of moored)m.visible=!speed&&(!graphicsHigh||!lowWorld.includes(m));
-        seaShader.uniforms.sailing.value.set(x,z,speed);
+        offset.set(x,z,speed);
+        syncRig();
+        for(const l of shipLights){l.position.x+=dx;l.position.z+=dz}
+        for(const d of deckLights){
+          d.lamp.position.set(284.6+x,9.61,d.z+z);
+          d.beam.p.copy(d.lamp.position);d.beam.p.y-=.14;
+        }
         davit.position.set(284.3+x,3.96,rescueBuoy.z-1.51+z);
-        float.visible=line.visible=!speed;
       }
       function sail(camera,time){
-        // Hold the wheel briefly, then cut to a low stern view as the ship clears the quay.
-        if(time<.96){
-          camera.position.set(298.9,16.44,24.9);
-          camera.lookAt(298.4,16.01+.36*time,22.8);return;
-        }
-        const t=time-.96,u=Math.min(1,t/6.24);
-        const x=4.6*u*(2-u),z=-16.5*u*u;
-        translateVessel(x,z,.15+.85*u);
+        castOff=time;
+        const u=THREE.MathUtils.clamp((time-3.6)/3.6,0,1);
+        const x=2.85*u*u*(2-u),z=-8.4*u*u;
+        translateVessel(x,z,u);
         const wide=Math.min(1.8,Math.max(1,1.35/camera.aspect));
-        camera.position.set(322+wide*(9+u*21),4.1+18*u,83+wide*(14+u*15));
-        camera.lookAt(298.4+x,7.3,48+z-34*u);
+        if(time<.52){
+          camera.position.set(298.9,16.44,24.9);
+          camera.lookAt(298.4,16.01+.36*time,22.8);
+        }else if(time<3.6){
+          // Keep the player-side brow, hoist, deck and reeled-in life ring in frame.
+          const pan=release(time-.52,3.08);
+          camera.position.set(262-4*pan-(wide-1)*8,7+4.2*pan,-9+6*pan);
+          camera.lookAt(277,3.45+1.1*pan,-19+2*pan);
+        }else{
+          camera.position.set(322+wide*(9+u*12),5+12*u,83+wide*(14+u*9));
+          camera.lookAt(298.4+x,7.3,48+z-26*u);
+        }
       }
       let departure=null;
       function pose(camera,sea,time){
@@ -4884,9 +5003,11 @@ const sceneModule = (() => {
         shutdown(){lamp.material.color.setHex(0x43ffaf);turret.rotation.z=-.42},
         depart(camera,sea,time){departure={camera,sea,time}},
         disembark(){departure=null;rider.visible=false;slew(0)},
-        sail,
+        sail,syncRig,
         enable(value,crash=false){
-          if(seaShader.uniforms.sailing.value.z)translateVessel(0,0,0);
+          if(castOff){
+            castOff=0;translateVessel(0,0,0);animatePort(seaShader.uniforms.clock.value,0);
+          }
           battery.visible=crash;aaHull.disabled=!crash;
           float.visible=line.visible=davit.visible=!crash;
           lamp.material.color.setHex(0xff4926);turret.rotation.z=0;
@@ -4903,7 +5024,13 @@ const sceneModule = (() => {
             +high*(.102*Math.sin(a)+.06*Math.sin(b)+.023*Math.sin(2*a+b));
           float.position.set(x,seaLevel+.074+wave,z);
           float.rotation.set(.085*Math.sin(1.42*t),0,.095*Math.sin(t*.92));
-          slew(0);
+          const lift=release(castOff-.58,1.55);
+          slew(release(castOff-2.16,.95));
+          if(lift){
+            float.position.lerp(end.set(anchor.x-.59,anchor.y-1.07,anchor.z),lift);
+            float.rotation.x+=(halfPi-float.rotation.x)*lift;
+            float.rotation.z*=1-lift;
+          }
           if(departure)pose(departure.camera,departure.sea,departure.time);
           end.set(.59,0,0).applyQuaternion(float.quaternion).add(float.position);
           line.position.lerpVectors(anchor,end,.5);
@@ -4973,7 +5100,7 @@ const sceneModule = (() => {
         B(0,1.29,0,2.36,2.53,5.98,paint);
         for(const s of [-1,1]){
           for(let k=-10;k<=10;k++)B(s*1.184,1.3,k*.263,.06,2.42,.099,dark);
-          for(const y of [.069,2.521])B(0,y,0,2.438,.138,6.058,dark);
+          for(const y of [.069,2.521])B(0,y,0,iso.width,.138,iso.short,dark);
           for(const f of [-1,1]){
             B(1.154*s,1.29,2.95*f,.13,2.52,.14,dark);
             B(s*.71,1.29,2.992*f,.057,2.43,.065,white);
@@ -5013,12 +5140,22 @@ const sceneModule = (() => {
         lamp(track,.9,roof-.46,0,.64,.16,.74,truckLamp);
         return {track,spread,ropes,beacon,beam,roof,src:chime(false)};
       };
+      function liftHook(unit,x,swing,endY){
+        const {track,spread,ropes,roof,beam,src}=unit;
+        track.position.x=x;spread.position.set(swing,endY,0);
+        const free=roof-.39-endY-.33;
+        ropes.position.set(swing,endY+.33,0);
+        ropes.scale.y=Math.hypot(free,swing);ropes.rotation.z=Math.atan2(swing,free);
+        const dist=roof-.55-endY;
+        beam.position.set(.9,roof-.55-dist*.5,0);beam.scale.set(1.45,dist,1.45);
+        src.x=x;src.z=track.position.z;src.y=endY;
+      }
       function lane(z,station,offset){
         const trucks=[agv(247.1,portGold),agv(250.25,0xe97639)];
         const boxes=[makeCargo(0x257884,0x205063),makeCargo(0xb44e35,0x81351d),makeCargo(0xd9ab4b,0xb47a2f)];
         const quay=hook(z,19.12),yard=hook(station,9.17);
         const dockX=[247.1,250.25];
-        const height=2.59;
+        const {height,width,short:length}=iso;
         const vessel=i=>[288,3.96+height*(2-i)];
         const rack=i=>[i===1?242.7:238.2,i===2?height:0];
         // A lighter rail-mounted gantry serves the inland transfer yard.
@@ -5077,7 +5214,7 @@ const sceneModule = (() => {
           }
           for(let i=0;i<2;i++){
             const job=to[i],then=next[i],unit=i?yard:quay;
-            const {track,spread,ropes,beacon,beam,roof,src}=unit;
+            const {track,beacon,src}=unit;
             const home=i?241:271,top=i?5.45:13.5;
             const x0=job?job.source[0]:home,x1=job?job.target[0]:home;
             const x=x0+(x1-x0)*shift+((then?then.source[0]:home)-x1)*back;
@@ -5089,17 +5226,11 @@ const sceneModule = (() => {
               const by=u<2.8?job.source[1]:u>16?job.target[1]:lift;
               const zi=track.position.z;
               const bz=u>19.75&&job.target[1]===1.17?laneZ((c+i)%2):zi;
-              if(!solid(boxes[job.slot],bx,by,bz,2.438,height,6.058))return false;
+              if(!solid(boxes[job.slot],bx,by,bz,width,height,length))return false;
             }
             if(write){
-              track.position.x=x;spread.position.set(swing,endY,0);
-              const free=roof-.39-endY-.33;
-              ropes.position.set(swing,endY+.33,0);
-              ropes.scale.y=Math.hypot(free,swing);ropes.rotation.z=Math.atan2(swing,free);
+              liftHook(unit,x,swing,endY);
               beacon.visible=(t*2.6)%1>.46;
-              const dist=roof-.55-endY;
-              beam.position.set(.9,roof-.55-dist*.5,0);beam.scale.set(1.45,dist,1.45);
-              src.x=x;src.z=track.position.z;src.y=endY;
               src.motor=job?(u<19?.55+.37*Math.sin(Math.PI*shift):.45):.08;
               if(job&&(crossed(2.56)||crossed(13.54)))src.beep++;
               if(job&&(crossed(2.72)||crossed(15.69)))src.impact++;
@@ -5109,17 +5240,66 @@ const sceneModule = (() => {
             if(to[0]?.slot===j||to[1]?.slot===j)continue;
             const atSea=c<4?j>c:j>7-c;
             const [x,y]=atSea?vessel(j):rack(j);
-            if(!solid(boxes[j],x,y,atSea?z:station,2.438,height,6.058))return false;
+            if(!solid(boxes[j],x,y,atSea?z:station,width,height,length))return false;
           }
           return true;
         }
+        // Suspend the manifest at its exact sub-step. Stowed freight sails with
+        // the ship, while a suspended load clears the bulwark with the spreader.
+        let pause=null;
+        function clearBerth(){
+          if(!pause){
+            const x=quay.track.position.x,y=quay.spread.position.y,swing=quay.spread.position.x;
+            const loads=boxes.map(({position:p},i)=>{
+              const [bx,by]=vessel(i);
+              const stowed=Math.abs(p.x-bx)<.001&&Math.abs(p.y-by)<.001&&Math.abs(p.z-z)<.001;
+              const hanging=!stowed&&p.y>1.171&&Math.abs(p.z-z)<.001&&Math.abs(p.x-x-swing)<.01&&Math.abs(p.y+height-y)<.01;
+              return {stowed,hanging,home:p.clone()};
+            });
+            pause={x,y,swing,loads};
+            for(const vehicle of [yard,...trucks])vehicle.src.motor=0;
+            quay.src.beep++;
+          }
+          const u=ramp(castOff/1.3),v=ramp((castOff-1.27)/2.15);
+          const x=pause.x+(Math.min(pause.x,270)-pause.x)*v;
+          const y=pause.y+(16.09-pause.y)*u,swing=pause.swing*(1-u);
+          liftHook(quay,x,swing,y);
+          quay.src.motor=.6*(1-v);
+          quay.beacon.visible=v<1&&(castOff*2.6)%1>.46;
+          const offset=seaShader.uniforms.sailing.value;
+          for(let i=0;i<boxes.length;i++){
+            const {stowed,hanging,home}=pause.loads[i],box=boxes[i],p=box.position;
+            if(stowed)p.set(home.x+offset.x,home.y,home.z+offset.y);
+            else if(hanging)p.set(x+swing,y-height,z);
+            else continue;
+            collision.freight(box,p.x,p.y,p.z,width,height,length);
+          }
+        }
         return (dt,p)=>{
+          if(castOff){clearBerth();return}
+          if(pause){pause=null;pose(time,null,true)}
           const next=time+dt;
           if(!init||pose(next,p,false)){pose(next,null,true);time=next;init=true}
           else for(const vehicle of [yard,quay,...trucks])vehicle.src.motor=0;
         };
       }
       const lanes=[lane(-34,-49,0),lane(9,23,10)];
+      // Steady red port / green starboard sidelights, two mastheads and stern.
+      // A single batch on the ship keeps the lights attached even during a camera cut.
+      const signals=[
+        [-11.1,19.42,32.7,0xff220b],[11.1,19.42,32.7,0x09ff68],
+        [0,11.66,-77,0xfff8dc],[0,26.06,48,0xfff8dc],[0,6.4,89.82,0xfff8dc]
+      ];
+      const nav=new T.InstancedMesh(geometries.cylinder,new T.MeshBasicMaterial({toneMapped:false}),signals.length);
+      nav.name='D / navigation lights';
+      const marker=new T.Matrix4().makeScale(.165,.28,.165);
+      signals.forEach(([x,y,z,c],i)=>{nav.setMatrixAt(i,marker.setPosition(x,y,z));nav.setColorAt(i,new T.Color(c))});
+      fleet[0].ship.add(nav);
+      // Obstruction lamps share one pulsing circuit at the crane summits.
+      const warning=new T.InstancedMesh(geometries.cylinder,new T.MeshBasicMaterial({toneMapped:false}),2);
+      warning.name='C / obstruction lights';
+      for(const [i,z] of [-34,9].entries())warning.setMatrixAt(i,marker.makeScale(.235,.52,.235).setPosition(260.2,33.68,z));
+      activity.add(warning);
       // Low-poly gulls alternate a flexed wingbeat with long banking glides.
       const plumage=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true});
       const wingG=new T.BufferGeometry(),wingVerts=[],tints=[];
@@ -5150,6 +5330,9 @@ const sceneModule = (() => {
         const high=seaShader.uniforms.detail.value;
         steel.roughness=high?.47:.76;
         coneMat.uniforms.amount.value=seaShader.uniforms.climate.value.x;
+        const night=seaShader.uniforms.climate.value.x;
+        nav.material.color.setScalar(.18+night*1.58);
+        warning.material.color.setHex(0xff1605).multiplyScalar(.18+1.65*Math.pow(.5+.5*Math.cos(t*4.2),6));
         for(const step of lanes)step(dt,player);
         birds.forEach(({gull,wings},i)=>{
           const a=t*(.19+i*.017)+i*2.4,rx=10+i*1.5,rz=12+i*1.4;
@@ -5248,12 +5431,16 @@ const sceneModule = (() => {
       harborLamps.push(seaward.position);
       shaft(seaward,21,7.5,5,-6,true);
     }
+    mount='hull';
     for(const z of [-69,-48,-32,-5,12,36,55]){
       part('cylinder',283.1,6.87,z,.12,5.82,.12,steel,0,0,0,false,false);
       part('box',283.85,9.76,z,1.55,.125,.17,steel,0,0,0,false,false);
       const lamp=flood(284.6,9.61,z,false);streetLamps.push(lamp);shaft(lamp,5.65,4.15,1.33);
-      harborLamps.push(lamp.position);
+      // The water shader already subtracts the ship translation from its ray.
+      harborLamps.push(lamp.position.clone());
+      deckLights.push({lamp,beam:shafts.at(-1),z});
     }
+    mount='';
     // Shadow atlas work is spread over frames, with the four gantry lights first.
     // Keep the previous tile active while a replacement is being surveyed.
     const clipScratch=new Uint8Array(sideTex*sideTex);
@@ -5314,16 +5501,7 @@ const sceneModule = (() => {
       }
       for(;n<beamCount;n++)beamData[n*2].w=0;
       streetGlow.color.setHex(0xffd092).multiplyScalar(.22+night*2.7);
-      const cp=camera.position,shipRoom=dryHold(cp.x,cp.z)&&(cp.y<3.9||cp.z>19&&cp.z<51&&Math.abs(cp.x-298.4)<10.8&&cp.y<18.3);
-      const indoor=shipRoom||cp.y<0&&cp.x<110;
-      const emergency=shipRoom&&cp.y<3.9&&!service.value.x;
-      const list=shipRoom?shipLights.filter(m=>m.position.y>=cp.y-.2&&m.position.y<(cp.y<3.9?3.86:cp.y+3.5)):indoor?fixtures.filter(f=>!f.disabled&&f.surface==='lamp').map(f=>f.breakable):streetLamps;
-      const distance=m=>m.position.distanceToSquared(camera.position);
-      list.sort((a,b)=>distance(a)-distance(b));
-      lightPool.forEach((l,i)=>{
-        l.intensity=list[i]?(emergency?5:shipRoom?13:indoor?4.6:night*28):0;
-        if(list[i]){l.color.setHex(emergency?0xff4933:indoor?0xb8ecff:0xffdda3);l.position.copy(list[i].position);l.position.y-=.22}
-      });
+      updateLocalLights(camera.position,night,now);
     }
     // B1 offices. Furniture uses local floor-relative measurements.
     {
@@ -5467,6 +5645,7 @@ const sceneModule = (() => {
       mesh.castShadow=casts;mesh.receiveShadow=shape!=='cloud'||casts;root.add(mesh);
     }
     // The dockyard's overhead service network stays outside all playable clearances.
+    const serviceLamps=[];
     function buildServices(T){
       const groups=[[],[],[]],up=new T.Vector3(0,1,0);
       const oxide=0xfa7b39, enamel=0xe3bd74, steel=0x85959b, ink=0x39454b;
@@ -5492,6 +5671,7 @@ const sceneModule = (() => {
       function lamp(x,y,z){
         block(x,y,z,.65,.27,.42,ink);
         block(x,y-.14,z,.54,.051,.32,0xffedbd,true);
+        if(y<10)serviceLamps.push({position:new T.Vector3(x,y-.14,z)});
       }
       // Ship-to-shore trusses rise from reinforced dolphin foundations, clear of both piers.
       for(const z of [-34,9]){
@@ -5515,7 +5695,6 @@ const sceneModule = (() => {
           lamp(257.2,19.4,tip);
         }
         block(260.2,33,z,.92,.8,8.1,oxide);
-        block(260.2,33.8,z,.42,.51,.42,0xff3520,true);
         block(244.2,22.4,z,10,4.36,8.25,steel);
         block(244.2,24.7,z,10.4,.28,8.46,ink);
         for(let j=0;j<7;j++)block(239.13,21+j*.39,z,.22,.16,2.53,ink);
@@ -5569,6 +5748,179 @@ const sceneModule = (() => {
       });
     }
     mountServices(root,false,surface);
+    // Floor and ceiling irradiance, in separate pairs for normal and standby power.
+    // Ground, each deck and the basement have disjoint pages, shared by both presets.
+    const pixels=new Uint8Array(640*448*4);
+    const field=new THREE.DataTexture(pixels,640,448);
+    field.magFilter=field.minFilter=THREE.LinearFilter;
+    // Three clones the shader templates per material. All of them sample the same atlas.
+    field.clone=()=>field;
+    const levels=new Float32Array(4);
+    for(const type of ['standard','physical','lambert','phong','toon']){
+      const uniforms=THREE.ShaderLib[type].uniforms;
+      uniforms.rwAtlas={value:field};uniforms.rwLights={value:levels};
+    }
+    const page=(u,v,x,z,w,h,scale,floor)=>({u,v,x,z,w,h,scale,floor,lights:[]});
+    const streets=page(0,0,-24,-128,320,256,1,0);
+    const deckPage=page(530,0,281,-73,108,408,3,3.96);
+    const offices=page(0,364,58,-45,150,75,3,-3.36);
+    const shipPages=[page(320,0,282.4,-73,96,408,3,-3.24),page(420,0,282.4,-73,96,408,3,.36)];
+    for(let k=0;k<4;k++)shipPages.push(page(72*k,264,286.4,19,72,96,3,3.96+3.6*k));
+    function pageAt(x,y,z){
+      if(x>281&&x<317&&z> -73&&z<63){
+        if(y<3.85)return shipPages[y<.25?0:1];
+        if(z>19&&z<51&&Math.abs(x-298.4)<10.8&&y<18.25)return shipPages[2+Math.floor((y-3.85)/3.6)];
+        return deckPage;
+      }
+      return y<-.04&&x>59.7&&x<106&&z> -44&&z< -21.1?offices:streets;
+    }
+    const officeBulbs=fixtures.filter(f=>f.surface==='lamp');
+    for(const l of [...shipLights,...streetLamps,...serviceLamps,...tunnelLights,...officeBulbs.map(f=>f.breakable)]){
+      const {x,y,z}=l.position;
+      pageAt(x,y,z).lights.push(l);
+    }
+    // Bake small, bounded footprints only. Clip against full-height separators
+    // and cargo in this compartment; moving doors are checked by the near lights.
+    function bake(page){
+      const {u,v,x,z,w,h,scale,floor}=page;
+      if(page===offices)for(let row=v;row<v+h;row++)pixels.fill(0,(640*row+u)*4,(640*row+u+w)*4);
+      const out=page===streets||page===deckPage;
+      const walls=collision.shapes.filter(s=>!s.disabled&&s.highY>floor+1.83&&s.lowY<floor+1.72&&
+        s.surface!=='glass'&&Math.max(s.xMax-s.xMin,s.zMax-s.zMin)>1.18&&
+        s.xMax>x&&s.xMin<x+w/scale&&s.zMax>z&&s.zMin<z+h/scale);
+      for(const l of page.lights){
+        if(l.visible===false)continue;
+        const {x:lx,y:ly,z:lz}=l.position;
+        const r=out?Math.min(8.8,(ly-floor)*1.51):6.35;
+        const blockers=walls.filter(b=>b.xMin<lx+r&&b.xMax>lx-r&&b.zMin<lz+r&&b.zMax>lz-r&&
+          !(lx>b.xMin-.03&&lx<b.xMax+.03&&lz>b.zMin-.03&&lz<b.zMax+.03));
+        const left=Math.max(0,Math.floor((lx-x-r)*scale)),right=Math.min(w,Math.ceil((lx-x+r)*scale));
+        const top=Math.max(0,Math.floor((lz-z-r)*scale)),bottom=Math.min(h,Math.ceil((lz-z+r)*scale));
+        for(let j=top;j<bottom;j++)for(let i=left;i<right;i++){
+          const dx=x+(i+.5)/scale-lx,dz=z+(j+.5)/scale-lz,d=dx*dx+dz*dz;
+          if(d>=r*r)continue;
+          let through=1;
+          for(const b of blockers){
+            const tx=(b.xMin-lx)/(dx||1e-6),ty=(b.xMax-lx)/(dx||1e-6);
+            const tz=(b.zMin-lz)/(dz||1e-6),tw=(b.zMax-lz)/(dz||1e-6);
+            const enter=Math.max(0,Math.min(tx,ty),Math.min(tz,tw));
+            if(enter<Math.min(Math.max(tx,ty),Math.max(tz,tw),.97)&&ly-enter*(ly-floor-.62)<b.highY){through=.045;break}
+          }
+          const base=through*195*(1-d/(r*r))**2/(1+d*(out?.045:.085));
+          const halo=through*244/(1+3.1*d)**1.45;
+          const id=((v+j)*640+u+i)*4;
+          pixels[id]=Math.min(255,pixels[id]+base);
+          pixels[id+1]=Math.min(255,pixels[id+1]+halo);
+          if(l.emergency){
+            pixels[id+2]=Math.min(255,pixels[id+2]+base);
+            pixels[id+3]=Math.min(255,pixels[id+3]+halo);
+          }
+        }
+      }
+      field.needsUpdate=true;
+    }
+    for(const p of [streets,deckPage,offices,...shipPages])bake(p);
+    const standby=page=>(page===shipPages[0]||page===shipPages[1])&&!service.value.x;
+    const exterior=page=>page===streets||page===deckPage;
+    function lightAt(x,y,z){
+      if(x>280){x-=afloat.position.x;z-=afloat.position.z}
+      for(const hall of halls)if(y>-.12&&y<5.99&&Math.abs(x-hall[0])<5&&Math.abs(z-hall[1])<5.8)return .6;
+      const p=pageAt(x,y,z);
+      const u=(x-p.x)*p.scale-.5,v=(z-p.z)*p.scale-.5,i=Math.floor(u),j=Math.floor(v);
+      if(i<0||i>=p.w-1||j<0||j>=p.h-1||y>p.floor+(exterior(p)?6.8:3.6))return 0;
+      const id=(640*(p.v+j)+p.u+i)*4+(standby(p)?2:0);
+      const sample=k=>pixels[k]+(pixels[k+4]-pixels[k])*(u-i);
+      return (sample(id)*(j+1-v)+sample(id+2560)*(v-j))*(standby(p)?.44:exterior(p)?levels[0]:1)/255;
+    }
+    // The two real lights supply only local specular detail. Reassignment waits
+    // for zero output and uses hysteresis to avoid bouncing at a bisector.
+    const slots=lightPool.map(light=>({light,key:null,gain:0}));
+    const ray={origin:null,direction:new THREE.Vector3()},near=[];
+    let lastMask=0,prevTime=0;
+    function updateLocalLights(cp,night,now){
+      const mask=officeBulbs.reduce((m,b,i)=>b.disabled?m|1<<i:m,0);
+      if(lastMask!==mask){lastMask=mask;bake(offices)}
+      levels[0]=night;levels[1]=service.value.x;
+      levels[2]=afloat.position.x;levels[3]=afloat.position.z;
+      const p=pageAt(cp.x-levels[2],cp.y,cp.z-levels[3]);
+      const red=standby(p),fade=Math.min(1,(now-prevTime)/200);
+      prevTime=now;near.length=0;
+      ray.origin=cp;
+      for(const l of p.lights){
+        if(l.visible===false||red&&!l.emergency)continue;
+        const d=l.position.distanceToSquared(cp);
+        if(d>900)continue;
+        l.rank=d*(slots.some(s=>s.key===l)?.79:1);
+        near.push(l);
+      }
+      near.sort((a,b)=>a.rank-b.rank);
+      let count=0;
+      for(const l of near){
+        ray.direction.subVectors(l.position,cp);ray.direction.y-=.22;
+        const dist=ray.direction.length();
+        if(dist>.08&&dist<=11){
+          ray.direction.normalize();
+          if(collision.blocked(ray,dist-.08))continue;
+        }
+        near[count++]=l;
+        if(count===2)break;
+      }
+      near.length=count;
+      for(const s of slots){
+        if(s.key?.visible===false||s.key&&standby(s.page)&&!s.key.emergency)s.gain=0;
+        if(!near.includes(s.key))s.gain=Math.max(0,s.gain-fade);
+        if(!s.gain){
+          s.key=near.find(l=>!slots.some(t=>t!==s&&t.key===l));s.page=p;
+        }
+        const l=s.light;
+        if(!s.key){l.intensity=0;continue}
+        if(near.includes(s.key))s.gain=Math.min(1,s.gain+fade);
+        s.red=standby(s.page);
+        const outside=exterior(s.page);
+        l.intensity=s.gain*(s.red?4:outside?night*28:s.page===offices?4.6:10);
+        l.color.setHex(s.red?0xff4933:outside?0xffdda3:0xb8ecff);
+        l.position.copy(s.key.position);l.position.y-=.22;
+      }
+    }
+    // One batched, depth-tested contact pass for the squad and player.
+    const shade=new THREE.InstancedMesh(new THREE.PlaneGeometry(),new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
+      vertexShader:`varying vec2 q;varying float weight;void main(){
+        q=uv*2.-1.;weight=instanceColor.r;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+      fragmentShader:`varying vec2 q;varying float weight;void main(){
+        gl_FragColor=vec4(0.,0.,0.,weight*pow(max(0.,1.-dot(q,q)),1.6));
+      }`
+    }),7);
+    shade.name='Contact shadows';shade.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    shade.frustumCulled=false;shade.count=0;shade.visible=false;scene.add(shade);
+    const footprint=new THREE.Object3D(),opacity=new THREE.Color();
+    function shadeContact(pos,floor){
+      const p=pageAt(pos.x,floor+1,pos.z),red=standby(p);
+      let nearest=100,dx=0,dz=0;
+      for(const l of p.lights){
+        if(l.visible===false||red&&!l.emergency)continue;
+        const x=pos.x-l.position.x,z=pos.z-l.position.z,d=x*x+z*z;
+        if(d<nearest){dx=x;dz=z;nearest=d}
+      }
+      const strength=lightAt(pos.x,floor+1,pos.z);
+      const length=Math.min(1,2.5*strength);
+      footprint.position.set(pos.x+dx*.115*length,floor+.017,pos.z+dz*.115*length);
+      footprint.rotation.set(-Math.PI/2,Math.atan2(dx,dz),0,'YXZ');
+      footprint.scale.set(.85,1+length*Math.min(1.5,Math.sqrt(nearest)*.38),1);
+      footprint.updateMatrix();
+      shade.setColorAt(shade.count,opacity.setScalar(.25+.42*length));
+      shade.setMatrixAt(shade.count++,footprint.matrix);
+    }
+    function shadeActors(bots,cp,body){
+      shade.count=0;
+      for(const b of bots)if(b.live&&b.root.position.distanceToSquared(cp)<48*48)shadeContact(b.root.position,b.floor);
+      if(body?.grounded&&!body.swimming)shadeContact(cp,body.feet);
+      shade.visible=shade.count>0;
+      if(shade.visible)shade.instanceColor.needsUpdate=shade.instanceMatrix.needsUpdate=true;
+    }
+
   // CC0 surface scans from Poly Haven, embedded for offline play.
   const stagedTiles={};
   async function stageTiles(renderer,report){
@@ -5739,14 +6091,14 @@ const sceneModule = (() => {
     if(high&&!highWorld)highWorld=buildWorld();
     if(highWorld)highWorld.visible=high;
     lowWorld.forEach(obj=>obj.visible=!high&&!(isolated&&obj.userData.trainingOnly)&&(!obj.userData.ridge||isolated));
-    if(seaShader.uniforms.sailing.value.z)for(const m of moored)m.visible=false;
+    if(castOff)rescue.syncRig();
   }
     let elapsed=0;
     return {
-      stageTiles,lighting,releaseMirror(){mirror.dispose()},isolate,updateBoard,reflectSea,portQuality,selectWorld,rescue,arrival:rescue.arrival,stepDoors,nearDoor,resetDoors,closeFreight,requestPassage,
+      stageTiles,lighting,lightAt,shadeActors,releaseMirror(){mirror.dispose()},isolate,updateBoard,reflectSea,portQuality,selectWorld,rescue,arrival:rescue.arrival,stepDoors,nearDoor,resetDoors,closeFreight,requestPassage,
       vaultHeight:collision.vaultHeight,headClear:collision.headClear,movePlayer: collision.move,
       lightRig:{service,sky,sunlight,hemi,seaShader,lampMat,groundRain,beamUniforms,targetGlow,outdoorTint,lightPool},
-      solids:collision.shapes,blocked:collision.blocked,
+      solids:collision.shapes,blocked:collision.blocked,lightTrace:collision.trace,lightCandidates:collision.lightCandidates,
       trace(ray,distance){
         const hit=collision.trace(ray,distance);
         if(ray.origin.x+ray.direction.x*hit.distance>280.2){
@@ -6825,7 +7177,7 @@ const weaponsModule = (() => {
       holder.getWorldQuaternion(quaternion);
       c.v.set(.77+Math.random()*.43,.58+Math.random()*.48,.15+Math.random()*.35).applyQuaternion(quaternion);
     }
-    let slidePose=0,runPose=0,lowReady=0,paceLag=0,liftLag=0,vaultPose=0;
+    let slidePose=0,runPose=0,lowReady=0,paceLag=0,liftLag=0,vaultPose=0,leanLag=0;
     const wallRay=new T.Ray(),caseRay=new T.Ray();
     function clearance(){
       const length=[.74,1.18,1.42][current];
@@ -6863,7 +7215,7 @@ const weaponsModule = (() => {
       const near=index===0?-.51:index===2?-.58:-.55;
       return near+([.047,.313,.25][index]-[0,.148,.093][index]*Math.max(0,.99/camera.aspect-1))*aim;
     }
-    function update(dt,{ads=false,moving=false,sprinting=false,sliding=false,crouching=false,empty=false,landing=0,vy=0,vault=false,reloading=false,remaining=0,active=true}={}) {
+    function update(dt,{ads=false,velocity,moving=false,sprinting=false,sliding=false,crouching=false,empty=false,landing=0,vy=0,vault=false,reloading=false,remaining=0,active=true}={}) {
       // Keep the light count constant from the very first high-quality frame.
       if(graphicsHigh&&!plume)plume=shotKit();
       if(plume)plume.lamp.visible=graphicsHigh;
@@ -6928,6 +7280,10 @@ const weaponsModule = (() => {
       holder.position.y-=hip*(.019*runPose+.026*slidePose);
       holder.rotation.z+=hip*.08*runPose;
       animateShot(dt,hip,reach,pull,seat,magazine,support);
+      const lateral=active&&velocity?(velocity.x*Math.cos(camera.rotation.y)-velocity.z*Math.sin(camera.rotation.y))/10.8:0;
+      leanLag+=(lateral-leanLag)*(1-Math.exp(-dt*9));
+      holder.position.x+=hip*(leanLag-lateral)*.022;
+      holder.rotation.z+=hip*(.028*leanLag-.043*lateral);
       const pace=moving?(sprinting?1:.55):0;
       paceLag+=(pace-paceLag)*(1-Math.exp(-dt*8));
       liftLag+=(T.MathUtils.clamp(vy/8,-1,1)-liftLag)*(1-Math.exp(-dt*13));
@@ -7469,7 +7825,29 @@ const targetsModule = (() => {
 const audioModule = (() => {
   // All voices share one user-activated context. Short envelopes avoid clicks at either end.
   function createAudio() {
-    let context, output, noise, volume=.55, left=false;
+    let context, output, noise, reportBus,roomSend,volume=.55, left=false;
+    // Shared early reflections for reports only. Keep the outdoors dry and
+    // prevent feedback from the ambience, user interface or hit markers.
+    let acousticRoom=-1;
+    function acoustics(position){
+      if(!roomSend)return;
+      const {x,y,z}=position,room=roomAt(x,y,z);
+      if(room===acousticRoom)return;
+      acousticRoom=room;
+      roomSend.gain.setTargetAtTime([0,.24,.16,.37,.19][room],context.currentTime,.046);
+    }
+    function makeReflections(){
+      reportBus=context.createGain();reportBus.connect(output);
+      roomSend=context.createGain();roomSend.gain.value=0;reportBus.connect(roomSend);
+      for(const [lag,absorption,feedback,pan] of [[.031,3150,.38,-.55],[.053,1970,.48,.5],[.083,1220,.49,-.16]]){
+        const delay=context.createDelay(.12),filter=context.createBiquadFilter(),loop=context.createGain();
+        delay.delayTime.value=lag;filter.type='lowpass';filter.frequency.value=absorption;loop.gain.value=feedback;
+        roomSend.connect(delay);delay.connect(filter);filter.connect(loop);loop.connect(delay);
+        const spread=context.createStereoPanner?.();
+        if(spread){spread.pan.value=pan;filter.connect(spread);spread.connect(output)}
+        else filter.connect(output);
+      }
+    }
     function unlock() {
       const Audio=window.AudioContext || window.webkitAudioContext;
       if(!Audio)return;
@@ -7478,7 +7856,7 @@ const audioModule = (() => {
         const limiter=context.createDynamicsCompressor();
         limiter.threshold.value=-13;limiter.ratio.value=5;
         output=context.createGain();output.gain.value=volume*.66;
-        output.connect(limiter);limiter.connect(context.destination);
+        output.connect(limiter);limiter.connect(context.destination);makeReflections();
         noise=context.createBuffer(1,context.sampleRate*.5,context.sampleRate);
         const samples=noise.getChannelData(0);
         for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
@@ -7497,9 +7875,9 @@ const audioModule = (() => {
       gain.connect(destination);
       return gain;
     }
-    function tone(offset,length,from,to,peak,type='sine') {
+    function tone(offset,length,from,to,peak,type='sine',destination=output) {
       const now=context.currentTime+offset;
-      const osc=context.createOscillator(),gain=envelope(now,length,peak);
+      const osc=context.createOscillator(),gain=envelope(now,length,peak,.003,destination);
       osc.type=type;osc.frequency.setValueAtTime(from,now);
       osc.frequency.exponentialRampToValueAtTime(to,now+length);
       osc.connect(gain);osc.start(now);osc.stop(now+length+.005);
@@ -7550,7 +7928,7 @@ const audioModule = (() => {
     function ready(){return context && context.state==='running' && volume>0;}
     // Only one ambient mix, faded with distance and stopped on pause.
     let harbour=null;
-    function harbourAudio(x,z,yaw=0,height=2,departure=0){
+    function harbourAudio(x,z,yaw=0,height=2,departure=0,powered=true){
       const proximity=ready()?Math.min(1,Math.max(0,(x-177)/78)):0;
       if(!proximity){
         if(harbour){
@@ -7577,7 +7955,11 @@ const audioModule = (() => {
           const motor=context.createOscillator(),gain=context.createGain();
           motor.frequency.value=freq;gain.gain.value=level;motor.connect(gain);gain.connect(engine);motor.start();voices.push(motor);
         }
-        harbour={bus,engine,voices,wind,breeze,ship,birds,lines,water,outside,
+        // Reuse the wind buffer for local machinery, filtered separately from open air.
+        const ducts=context.createBiquadFilter(),fan=context.createGain(),plant=stereo();
+        ducts.type='bandpass';ducts.Q.value=1.45;fan.gain.value=0;
+        wind.connect(ducts);ducts.connect(fan);fan.connect(plant);plant.connect(bus);
+        harbour={bus,engine,voices,wind,breeze,ship,birds,lines,water,outside,ducts,fan,plant,piston:0,
           horn:t+5,gull:t+1.2,creak:t+1.7,slap:t+.46,next:0};
       }
       const h=harbour;
@@ -7586,6 +7968,17 @@ const audioModule = (() => {
       const pan=(dx,dz)=>(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.max(1,Math.hypot(dx,dz));
       const hold=dryHold(x,z)&&height<3.9;
       const inside=hold||(Math.abs(x-298.4)<10.8&&z>19&&z<51&&height<18.3);
+      const machinery=hold&&z>15,pumps=hold&&z< -59;
+      const vent=inside&&powered&&!departure;
+      const load=machinery?.31:pumps?.21:hold?.095:.058;
+      h.ducts.frequency.setTargetAtTime((machinery?179:pumps?271:inside&&!hold?455:332)+8*Math.sin(t*2.7),t,.19);
+      h.fan.gain.setTargetAtTime(vent?load*(.92+.08*Math.sin(6.4*t)):0,t,.21);
+      h.plant.pan?.setTargetAtTime(.58*pan(292.4-x,(pumps?-66:61.9)-z),t,.14);
+      if(vent&&t>=h.piston&&(machinery||pumps)){
+        const f=pumps?285:128;
+        rustle(0,.19,f,2.2,pumps?.049:.073,'bandpass',.028,f*.67,h.plant);
+        h.piston=t+(pumps?.82:.38);
+      }
       h.outside.gain.setTargetAtTime(inside?.16:1,t,.22);
       h.ship.pan?.setTargetAtTime((hold?.29:.84)*pan(298.4-x,29-z),t,.08);
       h.birds.pan?.setTargetAtTime(.78*pan(247+18*Math.cos(t*.31)-x,-8+23*Math.sin(t*.31)-z),t,.08);
@@ -7599,12 +7992,17 @@ const audioModule = (() => {
         }
       }
       if(departure&&!h.underway){
-        h.underway=true;h.horn=t+.28;
+        h.underway=true;h.horn=t+.28;h.winch=t+.54;
         for(const [i,base] of [48,96.3,143.8].entries())h.voices[i+1].frequency.exponentialRampToValueAtTime(base*1.43,t+4.5);
       }
-      const throttle=departure?Math.min(1.29,.39+departure*.23):rumble;
+      if(departure&&departure<3.48&&t>=h.winch){
+        rustle(0,.48,420,1.1,.12,'bandpass',.08,318,h.lines);
+        rustle(.14,.19,832,1.5,.048,'bandpass',.017,620,h.lines);
+        h.winch=t+.38;
+      }
+      const throttle=departure?Math.min(1.29,.42+Math.max(0,departure-3.1)*.32):rumble;
       h.engine.gain.setTargetAtTime(throttle*(.88+.12*Math.cos(9*t)),t,.12);
-      if(departure&&departure>1&&t>=h.slap){
+      if(departure>3.6&&t>=h.slap){
         rustle(0,.69,630,.7,.21,'lowpass',.17,320,h.water);h.slap=t+.38;
       }
       h.breeze.frequency.setTargetAtTime(inside?85:510+165*Math.sin(t*.88)+100*Math.cos(t*1.9),t,.26);
@@ -7631,7 +8029,7 @@ const audioModule = (() => {
           h.slap=t+1.1+Math.random()*2.7;
         }else h.slap=t+.45;
       }
-      if(t>=h.creak){
+      if(!departure&&t>=h.creak){
         // Paired spring lines at the fairleads, shore bollards and the ladder davits.
         let distance=27,dx=0,dz=0;
         for(const [a,b,y] of [[284.3,-66,4.3],[284.3,61,4.3],[255.2,-46,.5],[255.2,19,.5],[281,-20,3]]){
@@ -7760,7 +8158,7 @@ const audioModule = (() => {
       engineGain.gain.setTargetAtTime(intensity,context.currentTime,.08);
     }
     return {
-      unlock,setVolume,rotor,harbourAudio,logistics,
+      unlock,setVolume,rotor,harbourAudio,acoustics,logistics,
       steam(){
         if(!ready())return;
         rustle(0,.36,1750,.48,.27,'bandpass',.013,1070);
@@ -7789,7 +8187,7 @@ const audioModule = (() => {
         src.buffer=noise;f.type='lowpass';f.frequency.value=3500-d*53;
         g.gain.setValueAtTime(.43/(1+d*.08),t);g.gain.exponentialRampToValueAtTime(.0001,t+.27);
         src.connect(f);f.connect(g);
-        if(stereo){stereo.pan.value=pan;g.connect(stereo);stereo.connect(output)}else g.connect(output);
+        if(stereo){stereo.pan.value=pan;g.connect(stereo);stereo.connect(reportBus)}else g.connect(reportBus);
         src.start(t);src.stop(t+.28);
         src.onended=()=>{src.disconnect();f.disconnect();g.disconnect();stereo?.disconnect()};
         tone(0,.15,180,56,.16);
@@ -7907,8 +8305,8 @@ const audioModule = (() => {
       fire(i=1) {
         if(!ready())return;
         const strength=[.66,.8,.98][i]||.8;
-        tone(0,.12,170*strength,43,strength*.78,'triangle');
-        rustle(0,.080,[2650,1900,1220][i],.68,.79,'lowpass');
+        tone(0,.12,170*strength,43,strength*.78,'triangle',reportBus);
+        rustle(0,.080,[2650,1900,1220][i],.68,.79,'lowpass',.003,0,reportBus);
         rustle(.029,.12,850,.65,.24);
         rustle(.105,.13,610,.9,i===2?.25:.10);
       },
@@ -8031,6 +8429,7 @@ const controlsModule = (() => {
     const WALK=6.75, RUN=10.8, CROUCH=3.375, SLIDE_DURATION=.76;
     let autoStand=false,runToggle=false,slideLeft=0,slideSpeed=0,slideX=0,slideZ=0;
     let carry=0,slidePulse=0;
+    const friction={sand:7.25,soft:6.55,concrete:5.65,asphalt:5.1,wood:4.75,metal:3.6,water:2.85};
     function footing(){
       const {x,y,z}=camera.position,tag=body.surface,ground=Math.abs(y-body.eye)<.065;
       if(body.swimming)return 'sea';
@@ -8375,7 +8774,11 @@ const controlsModule = (() => {
       if(sliding){
         // Only the feet contribute to grade, never the crouch camera animation.
         const rise=camera.position.y-body.eye-startFeet;
-        if(rise<0)slideSpeed=Math.min(RUN*1.7,slideSpeed-rise*2);
+        // Preserve the initial impulse. Grade and the material under the feet
+        // change runout, not the input direction or standing/crouch transitions.
+        const material=footing(),drag=friction[material]??5;
+        const wet=material==='metal'||material==='asphalt'?moisture.value:0;
+        slideSpeed=clamp(slideSpeed-rise*1.6-dt*drag*(1-.24*wet),CROUCH,RUN*1.7);
         const cost=dt;
         if(slideLeft<=cost || !body.grounded || distance<speed*dt*.22)endSlide();
         else {
@@ -9259,12 +9662,190 @@ function createPatrol(T,scene,range,camera){
       if(s===1){
         piece(arm,0,-.663,.213,.116,.343,.108,0x192126);
         piece(arm,0,-.843,.221,.075,.065,.067,0x323f42);
+        piece(arm,0,-.769,.14,.058,.155,.058,0x363f44);
         piece(arm,0,-.604,.139,.093,.115,.164,0x222c2b);
       }
       limbs.push({s,hip,knee,arm});
     }
   }
+  const weather=range.lightRig.seaShader.uniforms.climate.value;
+  const smooth=T.MathUtils.smoothstep;
+  const up=new T.Vector3(0,1,0),side=new T.Vector3(),rise=new T.Vector3(),toEye=new T.Vector3();
+  const torchRay={origin:null,direction:new T.Vector3()},chest=new T.Vector3(),beamBounds=new T.Sphere();
+  const beamSlope=.155,beamCos=1/Math.sqrt(1+beamSlope*beamSlope);
+  let muzzleTime=0,ambient=1,exposure=0,weatherLoss=0;
+
+  // All six lamps share a single draw, including halos, suspended mist and hit patches.
+  // The light geometry never changes Three's light count or its shader variants.
+  const spokes=10,beamGeo=new T.BufferGeometry(),capacity=bots.length*(6+12*spokes);
+  const points=new T.BufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
+  const profiles=new T.BufferAttribute(new Float32Array(capacity*4),4).setUsage(T.DynamicDrawUsage);
+  beamGeo.setAttribute('position',points);beamGeo.setAttribute('profile',profiles);
+  const beams=new T.Mesh(beamGeo,new T.ShaderMaterial({
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,
+    vertexShader:`attribute vec4 profile;varying vec4 lamp;
+      void main(){
+        lamp=profile;
+        vec4 world=modelViewMatrix*vec4(position,1.);
+        if(profile.w>0.)world.xy+=profile.xy*profile.w;
+        gl_Position=projectionMatrix*world;
+      }`,
+    fragmentShader:`varying vec4 lamp;
+      void main(){
+        float r=length(lamp.xy),alpha;
+        if(lamp.w>0.)alpha=(1.-smoothstep(.03,.18,r))+.38*exp(-4.5*r*r);
+        else if(lamp.w<0.){
+          // Projected chord through the cone, fading at tangency even close to its apex.
+          float chord=abs(lamp.y)/max(.0001,lamp.x);
+          alpha=smoothstep(.16,.95,chord)*(1.-smoothstep(.0,1.,lamp.x));
+        }
+        else alpha=.68*(1.-smoothstep(.07,.98,r))+.32*exp(-10.*r*r);
+        gl_FragColor=vec4(.83,.93,1.,alpha*lamp.z);
+      }`
+  }));
+  beams.name='Patrol torches';beams.frustumCulled=false;beams.visible=false;
+  beams.material.forceSinglePass=true;
+  scene.add(beams);
+  const rim=Array.from({length:spokes},(_,i)=>[Math.cos(i*2*Math.PI/spokes),Math.sin(i*2*Math.PI/spokes)]);
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];
+  let count=0;
+  function vertex(p,x,y,strength,kind){
+    points.setXYZ(count,p.x,p.y,p.z);profiles.setXYZW(count++,x,y,strength,kind);
+  }
+  for(const [id,b] of bots.entries()){
+    b.torch={id,power:0,range:0,origin:new T.Vector3(),direction:new T.Vector3(),lit:false,
+      samples:Array.from({length:spokes*2+1},()=>({p:new T.Vector3(),vector:new T.Vector3()}))};
+  }
+  function raiseTorch(b,dt){
+    const t=b.torch,p=b.root.position,arm=b.limbs[1].arm;
+    const outdoors=!roomAt(p.x,p.y+1.42,p.z);
+    const goal=outdoors?smooth(weather.x,.32,.84):0;
+    t.power+=Math.min(1,dt*10)*(goal-t.power);
+    t.range=26-4*weather.y;
+    arm.rotation.y=0;
+    if(t.power<.005){t.power=0;return}
+    const phase=weather.z*(1.4+.075*t.id)+t.id*2.6;
+    const watch=b.detected&&b.lastKnown;
+    let pitch=-.094+.032*Math.sin(phase*1.74)+.016*Math.sin(b.phase*2);
+    let yaw=(b.memory>0?.18:.38)*Math.sin(phase)+.026*Math.cos(b.phase);
+    if(watch){
+      const dx=watch.x-p.x,dz=watch.z-p.z,turn=Math.atan2(dx,dz)-b.root.rotation.y;
+      const d=Math.max(.5,Math.hypot(dx,dz));
+      pitch=Math.atan2(watch.y-p.y-1.68,d);
+      yaw=T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn))-.30/d,-.85,.85);
+    }
+    const weight=smooth(t.power,0,.26);
+    arm.rotation.order='YXZ';
+    arm.rotation.y=yaw*weight;
+    arm.rotation.x+=(-Math.PI/2-T.MathUtils.clamp(pitch,-.8,.8)+.4*b.stun-arm.rotation.x)*weight;
+  }
+  // Spill on sleeves and equipment is evaluated only for the two operator rigs.
+  const spill=bots.map(()=>new T.Vector4(0,0,0,0));
+  function torchBounce(shader){
+    shader.uniforms.rwTorch={value:spill};
+    shader.vertexShader='uniform vec4 rwTorch[6]; varying float bounce;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+      bounce=0.;
+      vec3 w=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+      for(int i=0;i<6;i++){
+        vec3 diff=rwTorch[i].xyz-w;
+        bounce=max(bounce,rwTorch[i].w*(1.-smoothstep(.01,2.2,dot(diff,diff))));
+      }`);
+    shader.fragmentShader='varying float bounce;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      totalEmissiveRadiance+=vec3(.67,.83,1.)*bounce*(.011+.18*diffuseColor.rgb);`);
+  }
+  function paintTorches(){
+    count=0;
+    let projected=false;
+    for(const b of bots){
+      const t=b.torch;
+      t.lit=false;spill[t.id].w=0;
+      if(!b.live||!t.power)continue;
+      const arm=b.limbs[1].arm.matrixWorld,o=t.origin,d=t.direction;
+      o.set(graphicsHigh?-.061:0,-.861,.14).applyMatrix4(arm);
+      d.set(0,-1,0).transformDirection(arm);
+      const pos=b.root.position;
+      // A projecting barrel cannot illuminate the far side of a wall.
+      if(!clearSegment(range,chest.set(pos.x,pos.y+1.38,pos.z),o))continue;
+      spill[t.id].set(o.x,o.y,o.z,t.power);
+      toEye.subVectors(camera.position,o);
+      const distance=toEye.length();
+      if(distance>114)continue;
+      toEye.normalize();
+      const angle=d.dot(toEye),gain=t.power*(1-smooth(distance,74,114));
+      const inBeam=q=>{
+        const v=torchRay.direction.subVectors(q,o),r=v.length();
+        return r>0&&r<t.range&&v.dot(d)>beamCos*r&&clearSegment(range,o,q);
+      };
+      if(!b.down&&t.power>.2&&distance<t.range+1){
+        chest.copy(camera.position);chest.y-=.38;
+        t.lit=inBeam(camera.position)||inBeam(chest);
+      }
+      // Culling affects geometry only. A guard looking at the player's back
+      // must be able to spot them even though it is outside the camera view.
+      if(!projected){
+        camera.updateWorldMatrix(true,false);
+        frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+        projected=true;
+      }
+      beamBounds.center.copy(o).addScaledVector(d,t.range*.5);beamBounds.radius=t.range*.56;
+      if(!frustum.intersectsSphere(beamBounds))continue;
+      const radius=Math.min(.73,.196+.012*distance);
+      for(const [x,y] of corners)vertex(o,x,y,gain*(.31+.79*smooth(angle,-.2,.98)),radius);
+      // Sample the real map rather than the visual mesh. The weapon, beam and
+      // perception test use the same barrel transform in both quality modes.
+      side.crossVectors(up,d).normalize();rise.crossVectors(d,side);
+      torchRay.origin=o;
+      const samples=t.samples,candidates=range.lightCandidates(o,d,t.range,beamSlope*t.range+.05);
+      const sideDot=side.dot(toEye),upDot=rise.dot(toEye),edgeScale=Math.max(.32,Math.hypot(sideDot,upDot));
+      function sample(i,x,y){
+        const a=samples[i],dir=torchRay.direction.copy(d).addScaledVector(side,x*beamSlope).addScaledVector(rise,y*beamSlope).normalize();
+        const hit=range.lightTrace(torchRay,t.range,candidates,a);
+        a.x=x;a.y=y;a.r=hit.distance/t.range;a.n=hit.water?null:hit.normal;
+        a.p.copy(o).addScaledVector(dir,hit.distance);
+        if(a.n)a.p.addScaledVector(a.n,.009+distance*.00036);
+        a.edge=(x*sideDot+y*upDot-beamSlope*angle)/edgeScale;
+        a.strength=gain*(1-smooth(a.r,.16,1))*(.09+.39*Math.max(0,a.n?-a.n.dot(dir):0));
+      }
+      sample(0,0,0);
+      for(let i=0;i<spokes;i++){
+        const [x,y]=rim[i];
+        sample(i+1,x*.46,y*.46);sample(i+1+spokes,x,y);
+      }
+      function mark(a){vertex(a.p,a.x,a.y,a.strength,0)}
+      function patch(a,b,c){
+        // Never stretch an additive patch across a gap or around a corner.
+        if(!a.n||!b.n||!c.n||a.n.dot(b.n)<.994||a.n.dot(c.n)<.994)return;
+        const h=a.n.dot(a.p);
+        if(Math.abs(h-a.n.dot(b.p))>.075||Math.abs(h-a.n.dot(c.p))>.075)return;
+        mark(a);mark(b);mark(c);
+      }
+      const fog=gain*(.091+.097*weather.y);
+      for(let i=1;i<=spokes;i++){
+        const j=i%spokes+1,a=samples[i],b=samples[j],c=samples[i+spokes],e=samples[j+spokes];
+        vertex(o,0,0,fog,-1);vertex(c.p,c.r,c.r*c.edge,fog,-1);vertex(e.p,e.r,e.r*e.edge,fog,-1);
+        patch(samples[0],a,b);patch(a,b,c);patch(b,c,e);
+      }
+    }
+    beams.visible=count>0;beamGeo.setDrawRange(0,count);
+    if(count)points.needsUpdate=profiles.needsUpdate=true;
+  }
+  function updatePerception(dt){
+    muzzleTime=Math.max(0,muzzleTime-dt);
+    const p=camera.position;
+    const room=roomAt(p.x,p.y,p.z);
+    weatherLoss=room?0:weather.y;
+    const lit=range.lightAt?.(p.x,p.y,p.z)??0;
+    const daylight=room===2||room===3?0:1-weather.x;
+    ambient=Math.max(daylight,Math.sqrt(lit),room===1?.57:room?.23:0);
+    exposure=Math.max(ambient,muzzleTime>0?.91:0);
+  }
+  function visualRange(b,base,crouching=false){
+    const near=crouching?3.3:5.5;
+    const natural=(near+(base-near)*exposure)*(1-weatherLoss*.22);
+    return b.torch.lit?Math.max(b.torch.range+1.2,natural):natural;
+  }
   const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial({flatShading:true}),parts.length);
+  mesh.material.onBeforeCompile=torchBounce;
   mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   parts.forEach(({tint},i)=>mesh.setColorAt(i,color.set(tint)));
@@ -9297,6 +9878,7 @@ function createPatrol(T,scene,range,camera){
     const matte=new T.MeshStandardMaterial({roughness:.72,metalness:.09});
     const hard=new T.MeshStandardMaterial({roughness:.49,metalness:.22});
     const lens=new T.MeshStandardMaterial({roughness:.12,metalness:.72,envMapIntensity:1.6});
+    for(const mat of [fabric,matte,hard,lens])mat.onBeforeCompile=torchBounce;
     const sets=[];
     function batch(geometry,material){
       const parts=[];sets.push({geometry,material,parts});
@@ -9349,6 +9931,8 @@ function createPatrol(T,scene,range,camera){
         if(s===1){
           pad(A,0,-.66,.228,.115,.36,.105,black);
           pad(A,0,-.856,.225,.075,.064,.064,strap);
+          pad(A,0,-.769,.14,.058,.155,.058,black);
+          pad(A,0,-.826,.14,.066,.051,.066,strap);
           pad(A,0,-.59,.137,.106,.126,.185,black);
           pad(A,0,-.569,.29,.056,.048,.03,web);
         }
@@ -9517,7 +10101,7 @@ function createPatrol(T,scene,range,camera){
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     // Recycle only distant, unseen non-objective patrols when the player changes sectors.
     if(b.live){
-      sphere.center.copy(b.root.position);sphere.center.y+=1.2;
+      sphere.radius=1.75;sphere.center.copy(b.root.position);sphere.center.y+=1.2;
       if(frustum.intersectsSphere(sphere))return false;
     }
     const choices=[];
@@ -9557,18 +10141,34 @@ function createPatrol(T,scene,range,camera){
     return true;
   }
   const probe=new T.Vector3();
-  function alertTeam(source,radius){
+  function listenFor(b,source,radius,footstep=false){
+    if(b.detected)return false;
+    const ear=probe.copy(b.root.position);ear.y+=1.43;
+    const d=ear.distanceTo(source);
+    if(d>radius)return false;
+    const clear=clearSegment(range,ear,source);
+    const deck=!clear&&Math.abs(source.y-ear.y)>2.8;
+    const reach=radius*(clear?1:deck?.21:footstep?.32:.49)*(1-weatherLoss*(footstep?.39:.13));
+    if(d>reach)return false;
+    const spread=(clear?1.4:deck?7:4.6)+d*.076;
+    const theta=Math.random()*Math.PI*2,r=spread*(.55+Math.random()*.45);
+    b.lastKnown??=new T.Vector3();
+    b.lastKnown.set(source.x+r*Math.sin(theta),deck?ear.y:source.y,source.z+r*Math.cos(theta));
+    b.memory=Math.max(b.memory,(footstep?3.8:6+Math.random()*2)*(clear?1:.68));
+    b.interest=.35;
+    if(hunting){lastSight.copy(b.lastKnown);searchAge=0}
+    return true;
+  }
+  function alertTeam(source,radius,gun=false){
+    if(gun)muzzleTime=.21;
     for(const b of bots){
-      if(!b.live||b.down||b.root.position.distanceTo(source)>Math.min(radius,35))continue;
-      if(!b.detected){
-        b.lastKnown=source.clone();b.lastKnown.x+=Math.random()*2-1;b.lastKnown.z+=Math.random()*2-1;
-        b.memory=6+Math.random()*2;b.interest=.35;
-        if(hunting){lastSight.copy(b.lastKnown);searchAge=0}
-      }
+      if(!b.live||b.down)continue;
+      const heard=listenFor(b,source,radius);
+      if(!heard&&(!b.detected||b.root.position.distanceTo(source)>radius))continue;
       if(b.open||hunting)continue;
       if(!b.danger)b.turned=false;
       b.source??=new T.Vector3();
-      b.source.copy(source);b.danger=3.8;b.coverCheck=0;b.wait=0;
+      b.source.copy(heard?b.lastKnown:source);b.danger=3.8;b.coverCheck=0;b.wait=0;
     }
   }
   // A target keeps its slot until the round ends, even after the body disappears.
@@ -9834,9 +10434,9 @@ function createPatrol(T,scene,range,camera){
   function track(){
     const p=camera.position;
     for(const b of bots){
-      if(!b.live||b.down)continue;
+      if(!b.live||b.down||b.stun>0)continue;
       probe.copy(b.root.position);probe.y+=1.43;
-      if(probe.distanceToSquared(p)<52*52&&facing(b,p,probe.distanceTo(p))&&clearSegment(range,probe,p)){
+      if(probe.distanceToSquared(p)<visualRange(b,52)**2&&facing(b,p,probe.distanceTo(p))&&clearSegment(range,probe,p)){
         lastSight.copy(p);fieldYaw=camera.rotation.y;searchAge=0;break;
       }
     }
@@ -9854,7 +10454,7 @@ function createPatrol(T,scene,range,camera){
     const c=camera.position;
     const distance=p.distanceTo(c);
     probe.copy(p);probe.y+=1.4;
-    const visible=distance<21&&facing(b,c,distance)&&clearSegment(range,probe,c);
+    const visible=distance<visualRange(b,21)&&facing(b,c,distance)&&clearSegment(range,probe,c);
     const chase=visible&&distance<3;
     if(Math.hypot(p.x-b.node.x,p.z-b.node.z)<.01){
       const from=b.node;
@@ -9907,7 +10507,7 @@ function createPatrol(T,scene,range,camera){
   }
   let sweep=false;
   function reset(mode,eliminate=false,crash=false){
-    hunting=crash;
+    hunting=crash;beams.visible=false;muzzleTime=0;
     sweep=eliminate;
     mesh.visible=mode==='free'||mode==='patrol';
     for(const b of bots){b.live=false;b.role=null;b.floor=0;b.open=false;b.danger=0;b.sheltered=false}
@@ -9920,6 +10520,7 @@ function createPatrol(T,scene,range,camera){
   function update(dt){
     if(!mesh.visible)return;
     dt=Math.min(.1,dt);
+    updatePerception(dt);
     for(const b of bots)if(b.hurt>0)b.hurt=Math.max(0,b.hurt-dt);
     delay-=dt;
     if(hunting){
@@ -9937,8 +10538,10 @@ function createPatrol(T,scene,range,camera){
     bots.forEach(b=>{
       if(!b.live)return;
       const {root,limbs}=b,p=root.position;
+      b.memory=Math.max(0,b.memory-dt);
       if(b.down>0){
         b.down-=dt;
+        b.torch.power=Math.max(0,b.torch.power-dt*1.37);
         if(b.down<=0){b.live=false;return}
         else{
           const t=Math.min(1,(4-b.down)/b.fallTime),ease=t*t*(3-2*t);
@@ -10007,8 +10610,10 @@ function createPatrol(T,scene,range,camera){
         arm.rotation.x=b.aimTime>0?-1.46:-s*swing*.48-.15-recoil*.67;
         arm.rotation.z=s*recoil*.32;
       }
+      raiseTorch(b,dt);
       root.updateMatrixWorld(true);
     });
+    paintTorches();
     if(graphicsHigh){
       operatorBatches??=buildOperators();
       camera.updateWorldMatrix(true,false);
@@ -10058,6 +10663,7 @@ function createPatrol(T,scene,range,camera){
   // Weapon indices follow weaponData, independent of keyboard slot.
   const damageTable=[[90,30,20],[105,35,25],[250,120,85]];
   function initHealth(b){
+    b.torch.power=0;b.torch.lit=false;
     b.memory=0;b.detected=false;b.lastKnown=null;b.interest=0;b.listen=0;b.seekTime=0;
     b.detour=null;b.backtrack=null;b.alertness=.38+Math.random()*.22;
     b.hp=b.maxHp=b.role==='target'?120:b.role==='guard'?150:100;
@@ -10125,7 +10731,8 @@ function createPatrol(T,scene,range,camera){
     }
     return hits;
   }
-  return {bots,reset,update,shoot,blast,mission,alertTeam,get markers(){
+  return {bots,reset,update,shoot,blast,mission,alertTeam,listenFor,visualRange,
+    get obscurity(){return (1-exposure)*.62+weatherLoss*.38},get markers(){
     if(!active||sweep)return [];
     if(pad.visible)return [helipad,rescueBuoy,bridgeWheel].map(({x,z},i)=>({x,z,level:i===2?3:0,tint:'#62ffe1'}));
     return intelZones;
@@ -10139,7 +10746,7 @@ const seaRings=new Float32Array(16*4);
 let nextRipple=0,nextWet=0;const wetRings=new Float32Array(8*4);
 const moisture={value:.22};
 function puddle(x,z){
-  if(halls.some(([a,b])=>Math.abs(x-a)<5.12&&Math.abs(z-b)<5.91))return false;
+  if(roomAt(x,1,z)||(Math.abs(x)<11.14&&Math.abs(z-14.1)<6.38))return false;
   if(inSea(x,z)||baseHeight(x,z)<0)return false;
   if(moisture.value<.04)return false;
   if(!graphicsHigh)return lowPools.some(([a,b,w,h])=>((x-a)/w)**2+((z-b)/h)**2<moisture.value);
@@ -10559,9 +11166,88 @@ function createDust(T,scene,camera){
   return {step,update,reset};
 }
 
+// Temporary debug controls. Time keeps advancing behind the manual mix.
+function weatherControls(){
+  const rain=document.getElementById('weather-rain'),night=document.getElementById('weather-night');
+  const channels=[{button:rain,key:'KeyY',duration:3,value:0},{button:night,key:'KeyN',duration:5,value:0}];
+  function labels(){
+    const [a,b,hint]=({'zh-CN':['下雨','黑夜','长按恢复自动天气'],ru:['Дождь','Ночь','Удерживайте для автоматической погоды']})[localeModule.current]||['Rain','Night','Hold for automatic weather'];
+    for(const c of channels){
+      const name=c.button===rain?a:b;
+      c.button.setAttribute('aria-label',name);
+      c.button.title=name+' ('+c.key.slice(-1)+') · '+hint;
+    }
+  }
+  labels();document.addEventListener('rangeworks:language',labels);
+  function paint(c){
+    const on=c.target==null?c.value>=.5:!!c.target;
+    if(on!==c.on){c.on=on;c.button.setAttribute('aria-pressed',String(on))}
+  }
+  function set(c,target){
+    c.from=c.value;c.time=0;c.target=target;paint(c);
+  }
+  function toggle(c){
+    // Latch the other channel once, then never restart an in-flight transition.
+    for(const other of channels)if(other!==c&&other.target==null)set(other,+other.on);
+    set(c,+!c.on);
+  }
+  function automatic(){for(const c of channels)set(c,null)}
+  for(const c of channels){
+    let timer,held=false;
+    const cancel=()=>clearTimeout(timer);
+    c.time=c.duration;paint(c);
+    c.button.addEventListener('pointerdown',e=>{
+      if(e.button!==0)return;
+      held=false;cancel();c.button.setPointerCapture(e.pointerId);
+      timer=setTimeout(()=>{held=true;automatic()},700);
+    });
+    for(const type of ['pointerup','lostpointercapture','pointercancel'])c.button.addEventListener(type,cancel);
+    c.button.addEventListener('contextmenu',e=>e.preventDefault());
+    c.button.addEventListener('click',e=>{
+      if(!held||!e.detail)toggle(c);
+      held=false;
+      if(e.detail)c.button.blur();
+    });
+  }
+  window.addEventListener('keydown',e=>{
+    if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||document.querySelector('dialog[open]')||
+      !['playing','ready'].includes(document.body.dataset.state)||e.target.closest?.('input,select,textarea,[contenteditable]'))return;
+    const c=channels.find(c=>c.key===e.code);
+    if(c){e.preventDefault();if(e.shiftKey)automatic();else toggle(c)}
+  });
+  return function blend(index,auto,dt){
+    const c=channels[index],goal=c.target??auto;
+    c.time=Math.min(c.duration,c.time+dt);
+    const u=c.time/c.duration;
+    c.value=u>=1?goal:c.from+(goal-c.from)*u*u*(3-2*u);
+    paint(c);return c.value;
+  };
+}
+// Shore cover is rasterized once at 0.5 m resolution, independent of the eye.
+// Ship roofs and the moving hatch use local coordinates in the vertex shader.
+function rainCover(T,solids){
+  const w=704,h=512,bytes=new Uint8Array(w*h);
+  for(const s of solids){
+    if(s.highY<.25||s.xMin>280||s.xMax-s.xMin<.46||s.zMax-s.zMin<.46||s.breakable)continue;
+    const top=Math.min(255,Math.ceil(s.highY*10));
+    for(let v=Math.max(0,Math.floor((s.zMin+128)*2));v<Math.min(h,(s.zMax+128)*2);v++){
+      for(let u=Math.max(0,Math.floor((s.xMin+64)*2));u<Math.min(w,(s.xMax+64)*2);u++){
+        const i=v*w+u;
+        if(top<=bytes[i])continue;
+        const x=u*.5-63.75,z=v*.5-127.75;
+        if(s.edges.every(e=>(x-e.a.x)*e.nx+(z-e.a.z)*e.nz<=.035))bytes[i]=top;
+      }
+    }
+  }
+  const texture=new T.DataTexture(bytes,w,h,T.RedFormat);
+  texture.needsUpdate=true;
+  return texture;
+}
 function createDetail(T,renderer,scene,camera,range){
   const {sky,sunlight:sun,hemi,seaShader}=range.lightRig;
   const climate=seaShader.uniforms.climate,solar=seaShader.uniforms.solar;
+  const blendWeather=weatherControls(),twilight={value:0};
+  const cover=rainCover(T,range.solids);
   const drops=new T.BufferGeometry(),coords=new Float32Array(940*6);
   for(let i=0;i<coords.length;i+=6){
     const x=Math.random()*28,y=Math.random()*14,z=Math.random()*28;
@@ -10570,9 +11256,11 @@ function createDetail(T,renderer,scene,camera,range){
   drops.setAttribute('position',new T.BufferAttribute(coords,3));
   const rainfall=new T.LineSegments(drops,new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{climate,service:range.lightRig.service,
+      shelter:{value:cover},sailing:seaShader.uniforms.sailing,
       lampA:{value:range.lightRig.lightPool[0].position},lampB:{value:range.lightRig.lightPool[1].position}},
     vertexShader:`
-      uniform vec3 climate,lampA,lampB;
+      uniform vec3 climate,lampA,lampB,sailing;
+      uniform sampler2D shelter;
       uniform vec2 service;
       varying float fade;
       void main(){
@@ -10584,11 +11272,19 @@ function createDetail(T,renderer,scene,camera,range){
         fade=(.1+.28*tip)*smoothstep(.7,2.2,length(local))*(1.-smoothstep(8.,14.,length(local)));
         float lampDist=min(distance(world,lampA),distance(world,lampB));
         fade*=1.-climate.x*(.19+.78*smoothstep(2.,10.,lampDist));
-        vec2 localShip=world.xz-vec2(298.4,-4.);
-        bool overHold=abs(localShip.x)<15.85&&world.z> -73.&&world.z<63.;
+        vec2 ship=world.xz-sailing.xy;
+        vec2 localShip=ship-vec2(298.4,-4.);
+        bool overHold=abs(localShip.x)<15.85&&ship.y> -73.&&ship.y<63.;
         bool belowHatch=abs(localShip.x)<3.45*service.y&&abs(localShip.y)<5.;
-        bool quarters=abs(localShip.x)<11.&&world.z>19.&&world.z<51.&&world.y<18.46;
-        if(quarters||(overHold&&world.y<3.96&&!belowHatch)||world.y<(belowHatch?-3.24:-1.2)||(world.y<6.1&&${hallMask("world")}))fade=0.;
+        bool quarters=abs(localShip.x)<11.&&ship.y>19.&&ship.y<51.&&world.y<18.46;
+        vec2 uvCover=(world.xz+vec2(64.,128.))/vec2(352.,256.);
+        float roof=texture2D(shelter,clamp(uvCover,0.,1.)).r*25.5;
+        bool shore=world.x<280.&&world.x> -64.&&abs(world.z)<128.;
+        bool office=world.y<0.&&world.x>59.7&&world.x<106.&&world.z< -21.2&&world.z> -44.
+          &&!(abs(world.z+25.)<1.2&&abs(world.x-90.28)>7.72);
+        bool canopy=abs(world.x)<11.14&&abs(world.z-14.1)<6.38&&world.y<4.94;
+        if(office||canopy||quarters||(overHold&&world.y<3.96&&!belowHatch)||world.y<(belowHatch?-3.24:-1.2)
+          ||(shore&&roof>.01&&world.y<roof)||(world.y<6.18&&${hallMask("world")}))fade=0.;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
     fragmentShader:`uniform vec3 climate; varying float fade;
@@ -10597,7 +11293,7 @@ function createDetail(T,renderer,scene,camera,range){
   rainfall.frustumCulled=false;rainfall.visible=false;scene.add(rainfall);
   const col=n=>new T.Color(n),dawn=col(0xf49c61),dusk=col(0x77566c),moon=col(0x7496d5),storm=col(0x728798);
   const haze=col(0x0a101c),midnight=col(0x03060e),blue=col(0x508ec5),white=col(0xe1ebfa),day=col(0xffead0),gold=col(0xffcf91);
-  const fogLow=col(0xbfd4e7),fogHigh=col(0xcfc1a9),upRay={origin:camera.position,direction:new T.Vector3(0,1,0)};
+  const fogLow=col(0xbfd4e7),fogHigh=col(0xcfc1a9),shade=document.querySelector(".screen-shade");
   const across=new T.Vector3(),vertical=new T.Vector3();
   function stabilizeSun(){
     const center=sun.target.position,frustum=sun.shadow.camera;
@@ -10611,21 +11307,34 @@ function createDetail(T,renderer,scene,camera,range){
     center.add(across).add(vertical);
     sun.position.add(across).add(vertical);
   }
-  let seconds=0,coverTime=0,covered=false;
+  let seconds=0,adaptation=0,adaptedRoom=null;
   function atmosphere(dt=0){
-    if(!document.hidden&&document.body.dataset.state==='playing')seconds+=dt;
-    const phase=seconds*Math.PI/165,altitude=Math.cos(phase);
-    const night=1-T.MathUtils.smoothstep(altitude,-.47,.16);
-    const sunset=1-T.MathUtils.smoothstep(Math.abs(altitude-.12),.01,.49);
-    const rain=T.MathUtils.smoothstep(Math.sin(seconds*.055-.95)+.22*Math.sin(seconds*.178),.1,.98);
+    if(document.hidden)dt=0;
+    if(document.body.dataset.state==='playing')seconds+=dt;
+    const altitude=Math.cos(seconds*Math.PI/165);
+    const autoRain=T.MathUtils.smoothstep(Math.sin(seconds*.055-.95)+.22*Math.sin(seconds*.178),.1,.98);
+    const rain=blendWeather(0,autoRain,dt);
+    const cycle=blendWeather(1,T.MathUtils.clamp((.61-altitude)/1.08,0,1),dt);
+    const height=.61-cycle*1.08;
+    const night=1-T.MathUtils.smoothstep(height,-.47,.16);
+    const sunset=1-T.MathUtils.smoothstep(Math.abs(height-.12),.01,.49);
+    twilight.value=sunset;
     range.lighting(camera,night,rain);
     moisture.value=T.MathUtils.clamp(moisture.value+dt*(rain*.086-(1-rain)*(.013-.006*night)),0,1);
-    climate.value.set(night,rain,seconds);range.lightRig.groundRain.value=rain;
+    climate.value.set(night,rain,seconds);
+    range.lightRig.groundRain.value=.28*rain+.72*moisture.value;
     range.lightRig.lampMat.color.setHex(0xffedd3).multiplyScalar(.23+night*1.36+rain*.32);
-    if(seconds>=coverTime){
-      covered=range.blocked(upRay,17);coverTime=seconds+.16;
-    }
-    rainfall.visible=rain>.015&&!covered;
+    rainfall.visible=rain>.004;
+    const eye=camera.position,room=roomAt(eye.x,eye.y,eye.z);
+    const brightness=(room?.16:1)*(1-night)*(.9-.52*rain);
+    if(adaptedRoom==null||document.body.dataset.state!=='playing')adaptedRoom=brightness;
+    // Eyes recover faster after emerging into daylight than entering a dark space.
+    const target=brightness-adaptedRoom;
+    adaptedRoom+=target*(1-Math.exp(-dt*(target>0?2.65:1.75)));
+    adaptation+=(target-adaptation)*(1-Math.exp(-dt*13));
+    renderer.toneMappingExposure=graphicsHigh?1.1*(1+.54*adaptation):1;
+    const tint=graphicsHigh||Math.abs(adaptation)<.01?'':(adaptation>0?'rgba(255,236,202,':'rgba(0,5,12,')+(Math.abs(adaptation)*.28).toFixed(3)+')';
+    if(tint!==shade.dataset.tint){shade.style.backgroundColor=tint;shade.dataset.tint=tint}
     const high=graphicsHigh;
     sun.position.y=(high?12:48)*(1-.64*sunset);
     solar.value.copy(sun.position).sub(sun.target.position).normalize();
@@ -10671,10 +11380,10 @@ function createDetail(T,renderer,scene,camera,range){
     for(let x=0;x<512;x+=11){let h=7+Math.random()*42;paint.fillStyle='#3c4651';paint.fillRect(x,146-h,11,h)}
     env=new T.CanvasTexture(dome);env.mapping=T.EquirectangularReflectionMapping;env.colorSpace=T.SRGBColorSpace;
     detailSky=new T.ShaderMaterial({
-      side:T.BackSide,depthWrite:false,uniforms:{grain:{value:grain},clock,climate,solar},
+      side:T.BackSide,depthWrite:false,uniforms:{grain:{value:grain},clock,climate,solar,twilight},
       vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w;}`,
-      fragmentShader:`varying vec3 ray;uniform sampler2D grain;uniform float clock;uniform vec3 climate,solar;
+      fragmentShader:`varying vec3 ray;uniform sampler2D grain;uniform float clock,twilight;uniform vec3 climate,solar;
       void main(){
         vec3 dir=normalize(ray);float h=max(0.,dir.y);
         vec3 light=solar;
@@ -10683,6 +11392,7 @@ function createDetail(T,renderer,scene,camera,range){
         vec2 uv=dir.xz/(h+.055)*.061+vec2(clock*.0016,0.);
         float n=texture2D(grain,uv).r*.65+texture2D(grain,uv*2.4).r*.26+texture2D(grain,uv*7.).r*.09;
         col=mix(col,mix(vec3(.163,.196,.242),vec3(.835,.72,.62),smoothstep(.49,.7,n)),smoothstep(.432,.618,n)*smoothstep(.025,.18,h));
+        col=mix(col,mix(vec3(1.08,.399,.144),vec3(.17,.09,.19),smoothstep(0.,.38,h))*(.79+.47*n),twilight*.69);
         col=mix(col,vec3(.136,.19,.24)*(.56+n),climate.y*.91);
         col=mix(col,vec3(.0018,.0035,.008)*(1.18-h+.42*n)*(1.-.25*climate.y),climate.x);
         float disc=smoothstep(.99954,.99993,a);
@@ -10939,7 +11649,7 @@ function createDetail(T,renderer,scene,camera,range){
         vec3 dir=mat3(viewWorld)*normalize(v.xyz);
         vec3 sampleRay=(invProj*vec4(sampleUV*2.-1.,1.,1.)).xyz;
         vec3 world=viewWorld[3].xyz+mat3(viewWorld)*sampleRay*(z/abs(sampleRay.z));
-        if(moisture>.01&&abs(world.y)<.048&&!${hallMask("world")}&&z>1.&&world.x<256.2&&(world.x<240.||abs(world.z+13.)>=7.)&&world.z>=-128.&&viewWorld[3].y>0.){
+        if(moisture>.01&&abs(world.y)<.048&&!${hallMask("world")}&&!(abs(world.x)<11.14&&abs(world.z-14.1)<6.38)&&z>1.&&world.x<256.2&&(world.x<240.||abs(world.z+13.)>=7.)&&world.z>=-128.&&viewWorld[3].y>0.){
           // Anchor the noise to the continuous surface even between depth samples.
           float rangeToFloor=(viewWorld[3].y-world.y)/max(-dir.y,.0001);
           vec2 st=viewWorld[3].xz+dir.xz*rangeToFloor;
@@ -11085,7 +11795,7 @@ function createDetail(T,renderer,scene,camera,range){
       range.rescue.prime(renderer,camera,scene);
     }finally{renderer.setRenderTarget(target)}
   },releaseBuffers(){
-    rt?.dispose();pool?.dispose();env?.dispose();
+    rt?.dispose();pool?.dispose();env?.dispose();cover.dispose();
     sun.shadow.dispose();sun.shadow.map=null;sun.shadow.mapPass=null;
   },render(dt,swimming=false){
     atmosphere(dt);
@@ -11910,24 +12620,22 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         s.life-=dt;flash.visible=s.life>.04;streak.visible=s.life>0;
         s.wait-=dt;
         if(!b.live||b.down||b.stun>0||t<4||r.hp<=0){
-          b.detected=false;b.memory=Math.max(0,b.memory-dt);
+          b.detected=false;
           s.lock=0;continue;
         }
         origin.copy(b.root.position);origin.y+=1.38;
         delta.subVectors(p,origin);
         const d=delta.length();
-        b.memory=Math.max(0,b.memory-dt);b.listen-=dt;
+        b.listen-=dt;
         const loud=controls.sliding?16:controls.sprinting?13:controls.crouching?2.2:7;
         if(b.listen<=0&&(controls.moving||controls.sliding)&&d<loud){
           b.listen=.45;
-          if(clearSegment(range,origin,p)||d<loud*.43){
-            b.lastKnown=p.clone();b.lastKnown.x+=Math.random()*2-1;b.lastKnown.z+=Math.random()*2-1;
-            b.memory=Math.max(b.memory,3.8);
-          }
+          patrol.listenFor(b,p,loud,true);
         }
         const fwd=delta.x*Math.sin(b.root.rotation.y)+delta.z*Math.cos(b.root.rotation.y);
         const cone=b.memory>0?-.03:event===0?.2:b.alertness;
-        const visible=d>.01&&d<(event===0?39:30)&&(d<2.1||fwd>d*cone)&&clearSegment(range,origin,p);
+        const lit=b.torch.lit,reach=patrol.visualRange(b,event===0?39:30,controls.crouching);
+        const visible=d>.01&&d<reach&&(lit||d<2.1||fwd>d*cone)&&clearSegment(range,origin,p);
         b.detected=visible;
         if(!visible){s.lock=0;continue}
         b.lastKnown??=new T.Vector3();
@@ -11939,9 +12647,10 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         b.root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*18);
         b.aimTime=.36;
         s.lock+=dt;
-        if(s.lock<(event===0?.44:.76))continue;
+        const focus=lit?.31:(event===0?.44:.76)+patrol.obscurity*.36;
+        if(s.lock<focus)continue;
         s.lock=0;s.wait=.82+Math.random()*.94;
-        const hit=Math.random()<(controls.sliding?.22:controls.sprinting?.39:.68)*(1-d/70);
+        const hit=Math.random()<(controls.sliding?.22:controls.sprinting?.39:.68)*(1-d/70)*(1-patrol.obscurity*(lit?.09:.34));
         aim.copy(p);
         if(!hit){aim.x+=Math.random()-.5;aim.y+=.48+Math.random()*.68}
         delta.subVectors(aim,origin);
@@ -12196,7 +12905,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     if (equipment === 2) boltDelay = .31;
     camera.updateWorldMatrix(true,false);
     raycaster.setFromCamera(center,camera);
-    patrol.alertTeam(camera.position,39);
+    patrol.alertTeam(camera.position,[26,39,49][equipment],true);
     ballistics.fire(raycaster.ray,equipment,weapons.muzzle());
     weapons.fire(); audio.fire(equipment);
     recoil = Math.min(.035,recoil + [.015,.011,.024][equipment]);
@@ -12250,6 +12959,50 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         vec3 rim=abs(shadowCoord.xyz*2.-1.);
         float fade=1.-smoothstep(.70,1.,max(max(rim.x,rim.y),rim.z));
         return mix(1.,shadow,shadowIntensity*fade);`);
+    chunks.lights_pars_begin+=`
+      uniform sampler2D rwAtlas;
+      uniform vec4 rwLights;
+      float rwRoom(vec3 p){
+        p.xz-=rwLights.zw;
+        if(p.x>281.&&p.x<317.&&p.z> -73.&&p.z<63.){
+          if(p.y<3.85)return p.y<.25?1.:2.;
+          if(abs(p.x-298.4)<10.8&&p.z>19.&&p.z<51.&&p.y<18.25)return 3.+floor((p.y-3.85)/3.6);
+          return 7.;
+        }
+        return p.y<-.04&&p.x>59.7&&p.x<106.&&p.z> -44.&&p.z< -21.1?8.:0.;
+      }
+      vec3 rwSpill(vec3 wp,vec3 normalW,bool hall,float room){
+        bool outside=room==0.||room==7.;
+        if(hall||(outside&&rwLights.x<.001))return vec3(0.);
+        vec2 p=wp.xz-rwLights.zw;
+        vec2 uv;
+        float y;
+        if(room==0.){
+          uv=wp.xz+vec2(24.,128.);y=wp.y;
+          if(y<-.12||uv.x<0.||uv.x>=319.||uv.y<0.||uv.y>=255.)return vec3(0.);
+        }else if(room==7.){
+          uv=vec2(530.,0.)+3.*(p-vec2(281.,-73.));y=wp.y-3.96;
+        }else if(room==8.){
+          uv=vec2(0.,364.)+3.*(wp.xz-vec2(58.,-45.));y=wp.y+3.36;
+        }else if(room<3.){
+          uv=vec2(320.+(room-1.)*100.,0.)+3.*(p-vec2(282.4,-73.));
+          if(abs(p.x-298.4)>15.8)return vec3(0.);
+          y=wp.y+3.24-3.6*(room-1.);
+        }else{
+          uv=vec2((room-3.)*72.,264.)+clamp(3.*(p-vec2(286.4,19.)),vec2(.5),vec2(71.5,95.5));y=wp.y-3.96-3.6*(room-3.);
+        }
+        vec4 power=texture2D(rwAtlas,uv/vec2(640.,448.));
+        bool emergency=room>0.&&room<3.&&rwLights.y<.5;
+        vec2 spill=emergency?power.ba:power.rg;
+        vec3 tint=emergency?vec3(.57,.065,.032):outside?vec3(1.06,.78,.48)*rwLights.x:
+          room>=3.&&room<=6.?vec3(.96,.95,.8):vec3(.56,.84,1.);
+        float facing=.43+.57*max(0.,normalW.y);
+        float ceiling=outside?5.8:3.19;
+        float halo=spill.y/(.47+3.*abs(y-ceiling));
+        return tint*(spill.x*facing+halo)*(1.-smoothstep(ceiling+.13,ceiling+1.,y));
+      }
+    `;
+
     // One classification for sunlight, ceiling strips, the sky and reflected light.
     // Three supplies positions in view space in the main, mirror and optic passes.
     THREE.ShaderChunk.lights_fragment_begin=THREE.ShaderChunk.lights_fragment_begin.replace(
@@ -12261,9 +13014,14 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         ${halls.map(([x,z])=>'if(all(lessThan(abs(rwWorld.xz-vec2('+x+'.,'+z+'.)),vec2(4.926,5.738))))rwBay=rwWorld.xz-vec2('+x+'.,'+z+'.);').join('else ')}
       }
       bool rwInBay=rwBay.x<6.;
+      float rwPage=rwRoom(rwWorld);
       `).replace(
       'getPointLightInfo( pointLight, geometryPosition, directLight );',
       `getPointLightInfo( pointLight, geometryPosition, directLight );
+        if(pointLight.distance==11.){
+          vec3 lp=rwWorld+(pointLight.position-geometryPosition)*mat3(viewMatrix);
+          directLight.color*=rwRoom(lp)==rwPage?.26:0.;
+        }
         if(rwInBay){
           vec3 deltaLamp=(pointLight.position-geometryPosition)*mat3(viewMatrix);
           vec2 lampXZ=rwBay+deltaLamp.xz;
@@ -12273,22 +13031,23 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       `getDirectionalLightInfo( directionalLight, directLight );
       {
         vec3 wp=rwWorld;
+        wp.xz-=rwLights.zw;
+        reflectedLight.directDiffuse+=diffuseColor.rgb*rwSpill(rwWorld,geometryNormal*mat3(viewMatrix),rwInBay,rwPage);
         if(wp.x>282.7&&wp.x<314.1&&wp.z> -73.&&wp.z<63.){
           if(wp.y<3.85){
-            vec3 lamps=vec3(.54,.81,1.);
+
             float skylight=0.;
             #ifdef RW_SHIP
-              lamps=mix(vec3(.76,.082,.038),lamps,rwService.x);
+
               vec2 hatch=abs(wp.xz-vec2(298.4,-4.))-vec2(3.45*rwService.y,5.);
               skylight=rwService.y*(1.-smoothstep(0.,1.4+.32*(3.96-wp.y),length(max(hatch,vec2(0.)))));
               reflectedLight.directDiffuse+=diffuseColor.rgb*directLight.color*skylight*.23;
             #endif
             directLight.color*=.014+.58*skylight;
-            vec3 loc=vec3(mod(wp.x-295.4,6.)-3.,mod(wp.y+3.25,3.6)-3.16,mod(wp.z+72.,8.)-4.);
-            reflectedLight.directDiffuse+=diffuseColor.rgb*lamps*(.12+.56/(1.+dot(loc,loc)*.26));
           }
           else if(wp.z>19.&&wp.z<51.&&abs(wp.x-298.4)<10.7&&wp.y<18.22)directLight.color*=.23;
         }
+        wp=rwWorld;
         if(rwInBay){
           vec3 raySun=directLight.direction*mat3(viewMatrix);
           vec2 toWall=(vec2(5.12,5.91)-sign(raySun.xz)*rwBay)/max(abs(raySun.xz),vec2(.0001));
@@ -12307,16 +13066,11 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         if(wp.y<-.04 && wp.x>59.7 && wp.x<106. && wp.z< -21.1 && wp.z> -44.){
           float daylight=(1.-smoothstep(1.1,1.56,abs(wp.z+25.)))*smoothstep(6.7,9.5,abs(wp.x-90.28));
           directLight.color*=daylight;
-          float dx=wp.z> -28.58 ? mod(wp.x-82.,4.)-2. : mod(wp.x,6.)-3.;
-          float dz=wp.z> -28.58 ? wp.z+25. : min(abs(wp.z+39.58),abs(wp.z+32.58));
-          vec3 ceiling=vec3(-dx,max(.12,-.35-wp.y),-dz);
-          float pool=max(.0,dot(geometryNormal,mat3(viewMatrix)*normalize(ceiling)));
-          reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.58,.82,.93)*pool/(1.+.18*dot(ceiling,ceiling));
         }
       }`);
     THREE.ShaderChunk.lights_fragment_end+=`
       #ifdef RW_SHIP
-        if(rwWorld.y<3.85&&abs(rwWorld.x-298.4)<15.7&&rwWorld.z> -73.&&rwWorld.z<63.){
+        if(rwWorld.y<3.85&&abs(rwWorld.x-rwLights.z-298.4)<15.7&&rwWorld.z-rwLights.w> -73.&&rwWorld.z-rwLights.w<63.){
           reflectedLight.indirectDiffuse*=.16+.51*rwService.x;
           reflectedLight.indirectSpecular*=.12+.31*rwService.x;
         }
@@ -12461,6 +13215,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
         else {
           camera.rotation.x -= priorKick;
           controls.update(dt);
+          audio.acoustics(camera.position);
           range.stepDoors(dt,camera.position);
           targets.update(elapsed);
           patrol.update(dt);
@@ -12547,12 +13302,13 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       }
       range.focus(camera.position.x,camera.position.z);
       if(!frozen)range.update(dt,camera.position);
-      audio.harbourAudio((state==='playing'||state==='departing')&&!document.hidden?camera.position.x:0,camera.position.z,camera.rotation.y,camera.position.y,state==='departing'&&round.bySea?movieTime:0);
+      range.shadeActors(patrol.bots,camera.position,state==='playing'?controls:null);
+      audio.harbourAudio((state==='playing'||state==='departing')&&!document.hidden?camera.position.x:0,camera.position.z,camera.rotation.y,camera.position.y,state==='departing'&&round.bySea?movieTime:0,!!range.lightRig.service.value.x);
       audio.logistics(range.logistics||[],camera,(state==='playing'||state==='departing')&&!document.hidden);
       audio.rotor((state==='playing'||state==='departing')&&round.mode==='patrol'&&!round.sweep&&!document.hidden
         ?Math.hypot(camera.position.x-helipad.x,camera.position.y-helipad.y-2,camera.position.z-helipad.z):Infinity);
       const handImpact=landingAge<.34?landingPower*Math.sin(landingAge*27)*Math.exp(-landingAge*8):0;
-      weapons.update(dt,{ads,landing:handImpact,vault:controls.mantling,vy:controls.velocity.y,empty:magazines[equipment]===0,moving:state==='playing'&&controls.moving,sprinting:controls.sprinting,sliding:controls.sliding,crouching:controls.crouching,reloading:reloadRemaining>0,remaining:reloadRemaining,active:state==='playing'});
+      weapons.update(dt,{ads,velocity:controls.velocity,landing:handImpact,vault:controls.mantling,vy:controls.velocity.y,empty:magazines[equipment]===0,moving:state==='playing'&&controls.moving,sprinting:controls.sprinting,sliding:controls.sliding,crouching:controls.crouching,reloading:reloadRemaining>0,remaining:reloadRemaining,active:state==='playing'});
       const zoom = weapons.adsAmount;
       viewport.classList.toggle('aiming',zoom>.6);
       updateCompass(camera.rotation.y);

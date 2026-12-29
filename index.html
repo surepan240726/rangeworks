@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!--rw-signature:zmGPm+2lsyC5gmnUlcU+izkdP6Ryq+2KBYDb3dU+YN+BLdVfGhhajZaNSlzg5Wh8DrKXSF3xiNALxMrlURc5uA==-->
+<!--rw-signature:05oxSUyOjOA5Q+4iT2bbW0NZ9D/QTsvY+L8dQsBunzCRq+PpyOuoegiBMQHmrZncVyyIXisYKdC5TlQhkNlCkQ==-->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1b211f">
   <meta name="description" content="RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.">
-  <script type="application/json" id="rw-release">{"version":"5.5.0","zh-CN":"新增独立的降雨和黑夜调试开关，长按恢复自动天气。室外敌人夜间使用手电搜索，掩体可挡光。优化远处灯光、应急照明、室内挡雨、声音传播、滑铲和货轮离港。","en":"Separate rain and night controls. Hold either to resume automatic weather. Outdoor patrols search with flashlights at night and cover blocks their beams. Improved distant lights, emergency lighting, shelter, acoustics, slides and ship departures.","ru":"Дождь и ночь переключаются отдельно. Удерживайте любую кнопку для возврата к автоматической погоде. Ночью патрули ищут игрока с фонарями. Укрытия блокируют луч. Улучшены освещение вдали, аварийный свет, защита от дождя, акустика, подкат и отход судна."}</script>
+  <script type="application/json" id="rw-release">{"version":"5.5.1","zh-CN":"靠墙时枪口转向左侧，枪身水平收至胸前，后退后恢复持枪。优化货轮连射和弹壳碰撞，改善夜间道路辨识度，修正敌人手电侧照时的异常透亮。","en":"Near walls, weapons turn left and tuck horizontally across the chest. Stepping back restores the normal stance. Improved sustained fire performance and casing collisions on the freighter, made roads easier to see at night and corrected flashlight glare when viewed from the side.","ru":"У стены оружие поворачивается стволом влево и прижимается к груди. При отходе возвращается обычная стойка. Оптимизированы стрельба очередями и столкновения гильз на сухогрузе, улучшена видимость дорог ночью и исправлена лишняя засветка от фонарей при взгляде сбоку."}</script>
   <title>RangeWorks · Tactical range</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23202623'/%3E%3Cpath d='m11 47 12-30h10L21 47zm16 0 12-30h10L37 47z' fill='%23eab655'/%3E%3C/svg%3E">
   <style>
@@ -4274,6 +4274,67 @@ const sceneModule = (() => {
     const afloat=new THREE.Group(),beforeHull=root.children.length;
     mount='hull';
     const fleet=[vessel(298.4,-13,false)];
+    // The hull is a single non-indexed, double-sided mesh. Partition its
+    // triangles once in ship space so even a centimetre of brass travel
+    // uses the exact same surfaces as a shot without scanning every deck.
+    function buildHullTrace(ship){
+      const xyz=ship.geometry.attributes.position.array;
+      const offsets=new Uint32Array(xyz.length/9);
+      for(let i=0;i<offsets.length;i++)offsets[i]=9*i;
+      const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+      function split(first,end){
+        const box=new THREE.Box3();
+        for(let i=first;i<end;i++){
+          const j=offsets[i];
+          for(let k=j;k<j+9;k+=3)box.expandByPoint(a.fromArray(xyz,k));
+        }
+        if(end-first<=16)return {box,first,end};
+        const size=box.getSize(a);
+        const axis=size.z>Math.max(size.x,size.y)?2:size.x>size.y?0:1;
+        const pivot=box.getCenter(b).getComponent(axis)*3;
+        let mid=first;
+        for(let i=first;i<end;i++){
+          const j=offsets[i]+axis;
+          if(xyz[j]+xyz[j+3]+xyz[j+6]<pivot){
+            const tmp=offsets[mid];offsets[mid++]=offsets[i];offsets[i]=tmp;
+          }
+        }
+        if(mid===first||mid===end)mid=(first+end)>>>1;
+        return {box,left:split(first,mid),right:split(mid,end)};
+      }
+      const tree=split(0,offsets.length);
+      const inverse=new THREE.Matrix4(),local=new THREE.Ray(),point=new THREE.Vector3();
+      let closest,face;
+      function visit(node,origin){
+        // A ray starting inside a box returns the exit point, which can
+        // lie beyond the end of a short segment even when it hits a wall.
+        if(!node.box.containsPoint(local.origin)&&(!local.intersectBox(node.box,point)||
+          local.origin.distanceTo(point)>closest+1e-6))return;
+        if(node.left){visit(node.left,origin);visit(node.right,origin);return}
+        for(let i=node.first;i<node.end;i++){
+          const j=offsets[i];
+          a.fromArray(xyz,j);b.fromArray(xyz,j+3);c.fromArray(xyz,j+6);
+          if(!local.intersectTriangle(a,b,c,false,point))continue;
+          // Match Raycaster's world-space distance, including exact end hits.
+          const d=origin.distanceTo(point.applyMatrix4(ship.matrixWorld));
+          // Preserve mesh order at shared edges and coplanar joins.
+          if(d<closest||(d===closest&&j<face)){closest=d;face=j}
+        }
+      }
+      return (ray,hit)=>{
+        // The vessel is rigid. Departure moves the mesh, not its index.
+        ship.updateWorldMatrix(true,false);
+        local.copy(ray).applyMatrix4(inverse.copy(ship.matrixWorld).invert());
+        closest=hit.distance;face=Infinity;
+        visit(tree,ray.origin);
+        if(face===Infinity)return;
+        a.fromArray(xyz,face);b.fromArray(xyz,face+3);c.fromArray(xyz,face+6);
+        hit.normal=THREE.Triangle.getNormal(a,b,c,new THREE.Vector3()).transformDirection(ship.matrixWorld);
+        hit.distance=closest;hit.water=false;hit.surface='metal';
+        hit.anchor=null;hit.fragile=null;hit.release=null;
+      };
+    }
+    const traceHull=buildHullTrace(fleet[0].ship);
     mount='';
     for(const m of root.children.slice(beforeHull))if(m!==fleet[0].ship&&m!==fleet[0].reflection)afloat.add(m);
     root.add(afloat);fixturesAfloat.push(afloat);
@@ -4517,7 +4578,7 @@ const sceneModule = (() => {
             gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.75,.86,.89),froth*.65);
             gl_FragColor.rgb+=vec3(0.,.038,.027)*flow*(1.-smoothstep(.2,1.9,edgeDist));
           }
-          gl_FragColor.rgb*=mix(vec3(1.),vec3(.004,.008,.016),climate.x)*(1.-.28*climate.y);
+          gl_FragColor.rgb*=mix(vec3(1.),vec3(.026,.052,.094),climate.x)*(1.-.28*climate.y);
           // Use the displaced ocean's own coordinates so crests cannot clip the rings.
           if(detail<.5){
           float foamAlpha=0.;
@@ -5463,7 +5524,7 @@ const sceneModule = (() => {
       workingBeam=null;cursor=0;
     }
     function lighting(camera,night,rain){
-      outdoorTint.setScalar(1-.997*night);
+      outdoorTint.setRGB(1-.971*night,1-.956*night,1-.929*night);
       targetGlow.setScalar(night*(graphicsHigh?.24:.19));
       coolGlow.color.setHex(0xcbe7ff).multiplyScalar(.17+night*5);
       const now=performance.now(),smooth=THREE.MathUtils.smoothstep;
@@ -6101,15 +6162,7 @@ const sceneModule = (() => {
       solids:collision.shapes,blocked:collision.blocked,lightTrace:collision.trace,lightCandidates:collision.lightCandidates,
       trace(ray,distance){
         const hit=collision.trace(ray,distance);
-        if(ray.origin.x+ray.direction.x*hit.distance>280.2){
-          const rc=new THREE.Raycaster(ray.origin,ray.direction,0,hit.distance);
-          const face=rc.intersectObject(fleet[0].ship,false)[0];
-          if(face){
-            hit.normal=face.face.normal.clone().transformDirection(face.object.matrixWorld);
-            hit.distance=face.distance;hit.water=false;hit.surface="metal";
-            hit.anchor=null;hit.fragile=null;hit.release=null;
-          }
-        }
+        traceHull(ray,hit);
         return hit;
       },
       focus(x,z){
@@ -6738,7 +6791,7 @@ const weaponsModule = (() => {
     return group;
   }
 
-  function addHands(T,group,index,material,support) {
+  function addHands(T,group,index,material,support,wrists) {
     // All dimensions are in the weapon's local frame. Both finishes share the rig.
     function block(parent,center,size,key,rotation){
       const mesh=new T.Mesh(new T.BoxGeometry(...size),material(key));
@@ -6750,7 +6803,13 @@ const weaponsModule = (() => {
       const start=new T.Vector3(...a),end=new T.Vector3(...b);
       const axis=end.clone().sub(start),length=axis.length();
       const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),axis.normalize());
-      const band=(distance,w,h,l,key)=>block(parent,end.clone().addScaledVector(axis,-distance).toArray(),[w,h,l],key,q);
+      // Keep the hands on their grips while each elbow folds to its own
+      // side. The support wrist follows the magazine hand during a reload.
+      const pivot=new T.Group();
+      const elbow=new T.Vector3(-.25,-.4,parent===support?-.23:.22).normalize();
+      const fold=new T.Quaternion().setFromUnitVectors(start.sub(end).normalize(),elbow);
+      wrists.push({parent,pivot,end,fold});
+      const band=(distance,w,h,l,key)=>block(pivot,axis.clone().multiplyScalar(-distance).toArray(),[w,h,l],key,q);
       band(length*.5,.087,.088,length,'sleeve');
       band(.044,.091,.092,.047,'cuff');
       band(.063,.092,.093,.008,'olive');
@@ -6760,6 +6819,8 @@ const weaponsModule = (() => {
     arm(group,[.196,-.282,.372],[.055,-.08,grip+.022]);
     block(group,[.037,-.058,grip],[.069,.095,.082],'glove');
     block(group,[.008,-.066,grip-.041],[.072,.062,.032],'finger');
+    for(let j=0;j<3;j++)
+      block(group,[-.032,-.047-j*.022,grip-.02+.006*j],[.024,.02,.051],'finger');
     if(index===0){
       arm(support,[-.21,-.29,.34],[-.052,-.093,.116]);
       block(support,[-.041,-.064,.086],[.066,.09,.086],'glove');
@@ -6840,14 +6901,15 @@ const weaponsModule = (() => {
         m.onBeforeCompile=shader=>{
           shader.uniforms.rwClimate=range.lightRig.seaShader.uniforms.climate;
           shader.fragmentShader='uniform vec3 rwClimate;\n'+shader.fragmentShader.replace(
-            '#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=1.-.98*rwClimate.x;');
+            '#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=1.-.78*rwClimate.x;');
         };
       }
       return m;
     }
     if (!camera.parent) scene.add(camera);
-    const holder=new T.Group();
-    camera.add(holder);
+    const viewRig=new T.Group(),holder=new T.Group();
+    camera.add(viewRig);
+    viewRig.add(holder);
     function detailedFinish(){
       // Split optical finish, micro-height and roughness into independent maps.
       let seed=11971;
@@ -6909,11 +6971,11 @@ const weaponsModule = (() => {
           mats[key].onBeforeCompile=shader=>{
             shader.uniforms.rwClimate=range.lightRig.seaShader.uniforms.climate;
             shader.fragmentShader='uniform vec3 rwClimate;\n'+shader.fragmentShader
-              .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=1.-.98*rwClimate.x;')
+              .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=1.-.78*rwClimate.x;')
               .replace('#include <opaque_fragment>',`
               float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
               float skyEdge=max(0.,normal.y*.65-normal.x*.35+.3);
-              outgoingLight+=(vec3(.21,.26,.31)*rim+vec3(.012,.014,.017))*skyEdge*(1.-.99*rwClimate.x);
+              outgoingLight+=(vec3(.21,.26,.31)*rim+vec3(.012,.014,.017))*skyEdge*(1.-.89*rwClimate.x);
               #include <opaque_fragment>`);
           };
         }
@@ -6924,7 +6986,8 @@ const weaponsModule = (() => {
     function makeSet(material){return designs.map((d,i)=>{
       const magazine=new T.Group(),support=new T.Group();
       const slide=new T.Group(),g=buildProp(T,d,material,magazine,slide);
-      addHands(T,g,i,material,support);const handEnd=g.children.length;
+      const wrists=[];
+      addHands(T,g,i,material,support,wrists);const handEnd=g.children.length;
       if(material.real){
         function block(x,y,z,w,h,d,key){
           const m=new T.Mesh(new T.BoxGeometry(w,h,d),material(key));m.position.set(x,y,z);g.add(m);return m;
@@ -6982,6 +7045,11 @@ const weaponsModule = (() => {
         if(i===0)for(const obj of g.children.slice(handEnd))slide.add(obj);
       }
       for(const part of [g,support,magazine,slide])batchOpaqueParts(T,part);
+      for(const {parent,pivot,end} of wrists){
+        batchOpaqueParts(T,pivot);
+        pivot.position.copy(end);
+        parent.add(pivot);
+      }
       // Separately rig the spent magazine and the replacement. The top
       // cartridge is visible only as the fresh magazine clears the well.
       const spent=magazine.clone();
@@ -6990,7 +7058,7 @@ const weaponsModule = (() => {
       top.position.set(0,[-.019,.017,.023][i],[.1,-.063,-.052][i]);
       magazine.add(top);
       g.add(support,magazine,spent);
-      g.add(slide);g.userData={support,magazine,spent,top,slide};
+      g.add(slide);g.userData={support,magazine,spent,top,slide,wrists};
       if(i===1){
         const track=new T.Mesh(new T.BoxGeometry(.005,.014,.102),new T.MeshStandardMaterial({color:0x101012}));
         track.position.set(-.051,.069,.018);g.add(track);
@@ -7167,7 +7235,7 @@ const weaponsModule = (() => {
       impulse*=Math.exp(-17*dt);
     }
     function fire() {
-      if(lowReady<.58){if(graphicsHigh)emit();else comicShot()}
+      if(wallPose<.58){if(graphicsHigh)emit();else comicShot()}
       kick=Math.min(kick+.88,1.15);flash=.045;
       if(current===2)boltTime=.72;
       flare.visible=true;flare.rotation.z=Math.random()*Math.PI;
@@ -7177,7 +7245,7 @@ const weaponsModule = (() => {
       holder.getWorldQuaternion(quaternion);
       c.v.set(.77+Math.random()*.43,.58+Math.random()*.48,.15+Math.random()*.35).applyQuaternion(quaternion);
     }
-    let slidePose=0,runPose=0,lowReady=0,paceLag=0,liftLag=0,vaultPose=0,leanLag=0;
+    let slidePose=0,runPose=0,wallPose=0,paceLag=0,liftLag=0,vaultPose=0,leanLag=0;
     const wallRay=new T.Ray(),caseRay=new T.Ray();
     function clearance(){
       const length=[.74,1.18,1.42][current];
@@ -7211,6 +7279,11 @@ const weaponsModule = (() => {
       c.mesh.rotation.x+=dt*17;c.mesh.rotation.z+=dt*12;
       c.mesh.visible=c.life>0;
     }
+    const carry=[
+      {grip:.103,x:.01,y:-.164,depth:.487},
+      {grip:.084,x:.085,y:-.251,depth:.635},
+      {grip:.141,x:.157,y:-.27,depth:.744}
+    ];
     function weaponDepth(index,aim){
       const near=index===0?-.51:index===2?-.58:-.55;
       return near+([.047,.313,.25][index]-[0,.148,.093][index]*Math.max(0,.99/camera.aspect-1))*aim;
@@ -7236,8 +7309,9 @@ const weaponsModule = (() => {
       rig.slide.position.z=.048*travel;
       boltHandle.rotation.z=-.72*boltMotion;boltHandle.position.z=.109+.081*boltMotion;
       const contact=active?clearance():0;
-      lowReady+=(contact-lowReady)*(1-Math.exp(-dt*(contact>lowReady?27:12)));
-      adsAmount+=((ads && lowReady<.12 && !reloading && active && !boltTime?1:0)-adsAmount)*blend;
+      wallPose+=(contact-wallPose)*(1-Math.exp(-dt*(contact>wallPose?19:13)));
+      const obstructed=Math.max(contact,wallPose);
+      adsAmount+=((ads && obstructed<.085 && !reloading && active && !boltTime?1:0)-adsAmount)*blend;
       models[current].visible=true;
       slidePose+=((sliding?1:0)-slidePose)*blend;
       runPose+=((sprinting?1:0)-runPose)*blend;
@@ -7297,14 +7371,27 @@ const weaponsModule = (() => {
       holder.position.y-=hip*(landing*.46+.027*liftLag+.115*vaultPose);
       holder.position.z+=hip*(.045*lag+.028*liftLag+.083*vaultPose);
       holder.rotation.x-=hip*(.054*lag+.034*liftLag+.34*landing+.48*vaultPose);
-      const tuck=lowReady*(1-adsAmount)*(1-.67*reloadDip);
-      holder.rotation.x-=.99*tuck;
-      holder.rotation.y+=.29*tuck;
-      holder.position.z+=.19*tuck;
-      holder.position.x-=.089*tuck;
-      holder.position.y+=.102*tuck;
+      // Turn across the chest around the grip. Local -Z (the bore) faces
+      // camera-left at +90 degrees of yaw. Keep the butt on the right.
+      const tuck=T.MathUtils.smoothstep(wallPose,.085,.98);
+      for(const {pivot,fold} of rig.wrists)pivot.quaternion.identity().slerp(fold,tuck);
+      if(tuck>0){
+        const {position:p,rotation:r}=holder;
+        const sway=Math.sin(walk)*motion;
+        const {grip,x:across,y,depth:reachZ}=carry[current];
+        const depth=reachZ*T.MathUtils.clamp(1.86/camera.aspect,1,1.45);
+        const height=y-.32*(depth-reachZ);
+        const yaw=T.MathUtils.lerp(r.y,Math.PI/2,tuck);
+        p.x=T.MathUtils.lerp(p.x+grip*Math.sin(r.y),across+grip+.007*sway,tuck)-grip*Math.sin(yaw);
+        p.y=T.MathUtils.lerp(p.y,height-.014*reloadDip-.32*switching+.004*sway+.002*Math.sin(time*2),tuck);
+        p.z=T.MathUtils.lerp(p.z,-depth,tuck);
+        r.set(T.MathUtils.lerp(r.x,.08,tuck),yaw,T.MathUtils.lerp(r.z,.09-.20*reloadDip,tuck));
+      }
+      // Shorten only the view model's depth about the eye, preserving its
+      // projected size even during the first frame of a fast wall approach.
+      viewRig.scale.setScalar(1-.82*T.MathUtils.smoothstep(obstructed,.085,.76));
       kick*=Math.exp(-dt*15);switching*=Math.exp(-dt*13);
-      flash=Math.max(0,flash-dt);flare.visible=flash>0&&!graphicsHigh&&lowReady<.58;
+      flash=Math.max(0,flash-dt);flare.visible=flash>0&&!graphicsHigh&&wallPose<.58;
       for(const c of cases)if(c.life>0){
         if(!active){c.mesh.visible=false;c.life=0}
         else tickCase(c,dt);
@@ -7453,7 +7540,7 @@ const weaponsModule = (() => {
       prepareOptic(renderer);
       glass.visible=false;
       camera.userData.aimScale=1;
-      if(!holder.visible||!current||adsAmount<.88||switching>.05)return;
+      if(!holder.visible||!current||adsAmount<.88||wallPose>=.085||switching>.05)return;
       setLens(current);
       drawView(renderer);
       glass.visible=true;camera.userData.aimScale=1/uniforms.power.value;
@@ -7477,7 +7564,7 @@ const weaponsModule = (() => {
     }
     equip(1);update(0);
     return {clearShotEffects,releaseLens(){target.dispose();prepared=false},show,renderOptic,primeOptic,equip,update,fire,
-      canFire(){return clearance()<.085 && lowReady<.085},
+      canFire(){return wallPose<.085 && clearance()<.085},
       muzzle(){return flare.getWorldPosition(new T.Vector3())},
       reload(){reloadTime=weaponData[current].reloadTime;},get adsAmount(){return adsAmount;}};
   }
@@ -9675,30 +9762,36 @@ function createPatrol(T,scene,range,camera){
   const beamSlope=.155,beamCos=1/Math.sqrt(1+beamSlope*beamSlope);
   let muzzleTime=0,ambient=1,exposure=0,weatherLoss=0;
 
-  // All six lamps share a single draw, including halos, suspended mist and hit patches.
-  // The light geometry never changes Three's light count or its shader variants.
+  // All six lamps share a buffer. Mist is composited separately only in the
+  // main HDR view, so the surface AO and wetness pass cannot texture the air.
   const spokes=10,beamGeo=new T.BufferGeometry(),capacity=bots.length*(6+12*spokes);
   const points=new T.BufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
   const profiles=new T.BufferAttribute(new Float32Array(capacity*4),4).setUsage(T.DynamicDrawUsage);
   beamGeo.setAttribute('position',points);beamGeo.setAttribute('profile',profiles);
+  const torchMist=`
+    vec4 mist(vec4 lamp){
+      float chord=abs(lamp.y)/max(.0001,lamp.x);
+      float a=smoothstep(.2,1.,chord)*(1.-smoothstep(.0,.87,lamp.x));
+      a*=1.-smoothstep(.46,1.,-lamp.w-1.);
+      return vec4(.75,.86,1.,a*lamp.z);
+    }`;
+  const deferMist={value:false};
   const beams=new T.Mesh(beamGeo,new T.ShaderMaterial({
+    uniforms:{deferMist},
     transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,
-    vertexShader:`attribute vec4 profile;varying vec4 lamp;
+    vertexShader:`uniform bool deferMist;attribute vec4 profile;varying vec4 lamp;
       void main(){
         lamp=profile;
+        if(deferMist&&profile.w<0.){gl_Position=vec4(2.,2.,2.,1.);return;}
         vec4 world=modelViewMatrix*vec4(position,1.);
         if(profile.w>0.)world.xy+=profile.xy*profile.w;
         gl_Position=projectionMatrix*world;
       }`,
-    fragmentShader:`varying vec4 lamp;
+    fragmentShader:`varying vec4 lamp;${torchMist}
       void main(){
         float r=length(lamp.xy),alpha;
         if(lamp.w>0.)alpha=(1.-smoothstep(.03,.18,r))+.38*exp(-4.5*r*r);
-        else if(lamp.w<0.){
-          // Projected chord through the cone, fading at tangency even close to its apex.
-          float chord=abs(lamp.y)/max(.0001,lamp.x);
-          alpha=smoothstep(.16,.95,chord)*(1.-smoothstep(.0,1.,lamp.x));
-        }
+        else if(lamp.w<0.){gl_FragColor=mist(lamp);return;}
         else alpha=.68*(1.-smoothstep(.07,.98,r))+.32*exp(-10.*r*r);
         gl_FragColor=vec4(.83,.93,1.,alpha*lamp.z);
       }`
@@ -9706,6 +9799,7 @@ function createPatrol(T,scene,range,camera){
   beams.name='Patrol torches';beams.frustumCulled=false;beams.visible=false;
   beams.material.forceSinglePass=true;
   scene.add(beams);
+  range.lightRig.torch={beams,deferMist,torchMist};
   const rim=Array.from({length:spokes},(_,i)=>[Math.cos(i*2*Math.PI/spokes),Math.sin(i*2*Math.PI/spokes)]);
   const corners=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];
   let count=0;
@@ -9819,10 +9913,20 @@ function createPatrol(T,scene,range,camera){
         if(Math.abs(h-a.n.dot(b.p))>.075||Math.abs(h-a.n.dot(c.p))>.075)return;
         mark(a);mark(b);mark(c);
       }
-      const fog=gain*(.091+.097*weather.y);
+      // Scattering depends on suspended moisture. Keep the emitter and
+      // actual footprints visible in dry air without a solid white wedge.
+      const fog=gain*(.013+.055*weather.y)*(.76+.24*smooth(angle,.15,.95));
+      function edge(a,limit){
+        const r=Math.min(a.r,limit);
+        chest.lerpVectors(o,a.p,r/Math.max(.0001,a.r));
+        vertex(chest,r,r*a.edge,fog,-2);
+      }
       for(let i=1;i<=spokes;i++){
         const j=i%spokes+1,a=samples[i],b=samples[j],c=samples[i+spokes],e=samples[j+spokes];
-        vertex(o,0,0,fog,-1);vertex(c.p,c.r,c.r*c.edge,fog,-1);vertex(e.p,e.r,e.r*e.edge,fog,-1);
+        // Clip each sector against its inner rays too. A box across the
+        // centre of the beam must stop the haze behind it.
+        const limit=Math.min(samples[0].r,a.r,b.r);
+        vertex(o,0,0,fog,-1);edge(c,limit);edge(e,limit);
         patch(samples[0],a,b);patch(a,b,c);patch(b,c,e);
       }
     }
@@ -10766,9 +10870,20 @@ function createBallistics(T,scene,camera,range,patrol,targets,settle){
   const up=new T.Vector3(0,1,0),axis=new T.Vector3(0,0,1),tmp=new T.Vector3();
   const root=new T.Group();scene.add(root);
   const pools=new T.Group();scene.add(pools);
-  const sheen=new T.MeshBasicMaterial({color:0x839da4,opacity:.75,transparent:true,depthWrite:false});
+  // Soft, broken wet edges. Let the same lights and shadows reach the water and pavement.
+  const sheen=new T.MeshLambertMaterial({color:0x577587,opacity:.62,transparent:true,depthWrite:false});
+  sheen.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 poolCoord;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\npoolCoord=position.xy;');
+    shader.fragmentShader='varying vec2 poolCoord;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 p=poolCoord;
+      float edge=length(p)+.11*sin(p.x*11.+p.y*3.)*cos(p.y*17.)+.043*sin(p.x*32.-p.y*26.);
+      diffuseColor.a*=1.-smoothstep(.64,.99,edge);
+      #include <opaque_fragment>`);
+  };
   for(const [x,z,w,h] of lowPools){
-    const pool=new T.Mesh(new T.CircleGeometry(1,13),sheen);
+    const pool=new T.Mesh(new T.PlaneGeometry(2,2),sheen);
+    pool.receiveShadow=true;
     pool.userData.dim=[w,h];pool.rotation.x=-Math.PI/2;pool.position.set(x,-.012,z);pool.scale.set(w,h,1);pools.add(pool);
   }
   const shapes={drop:new T.IcosahedronGeometry(1,0),ring:new T.RingGeometry(.89,1,44),mark:new T.CircleGeometry(1,11),trail:new T.BoxGeometry()};
@@ -11271,7 +11386,7 @@ function createDetail(T,renderer,scene,camera,range){
         vec3 world=local+cameraPosition+speed*tip*.025;
         fade=(.1+.28*tip)*smoothstep(.7,2.2,length(local))*(1.-smoothstep(8.,14.,length(local)));
         float lampDist=min(distance(world,lampA),distance(world,lampB));
-        fade*=1.-climate.x*(.19+.78*smoothstep(2.,10.,lampDist));
+        fade*=1.-climate.x*(.19+.56*smoothstep(2.,10.,lampDist));
         vec2 ship=world.xz-sailing.xy;
         vec2 localShip=ship-vec2(298.4,-4.);
         bool overHold=abs(localShip.x)<15.85&&ship.y> -73.&&ship.y<63.;
@@ -11292,7 +11407,8 @@ function createDetail(T,renderer,scene,camera,range){
   }));
   rainfall.frustumCulled=false;rainfall.visible=false;scene.add(rainfall);
   const col=n=>new T.Color(n),dawn=col(0xf49c61),dusk=col(0x77566c),moon=col(0x7496d5),storm=col(0x728798);
-  const haze=col(0x0a101c),midnight=col(0x03060e),blue=col(0x508ec5),white=col(0xe1ebfa),day=col(0xffead0),gold=col(0xffcf91);
+  const haze=col(0x253756),midnight=col(0x08132b),blue=col(0x508ec5),white=col(0xe1ebfa),day=col(0xffead0),gold=col(0xffcf91);
+  const daySky=hemi.color.clone(),dayBounce=hemi.groundColor.clone(),nightSky=col(0x9abdf0),nightBounce=col(0x505b71);
   const fogLow=col(0xbfd4e7),fogHigh=col(0xcfc1a9),shade=document.querySelector(".screen-shade");
   const across=new T.Vector3(),vertical=new T.Vector3();
   function stabilizeSun(){
@@ -11342,10 +11458,14 @@ function createDetail(T,renderer,scene,camera,range){
     // Fade only the global illumination. Local lamps, blasts and muzzle flashes
     // keep their dynamic range and still illuminate the surfaces they reach.
     const ambient=1-night;
-    sun.intensity=((high?4.25:2.32)*ambient+.018*night)*(1-.72*rain)*(1-.34*sunset);
-    hemi.intensity=((high?.74:1.69)*ambient+(high?.014:.009)*night)*(1-.16*rain);
+    // Cool skylight reaches road tops more than vertical surfaces. Overcast
+    // nights lose the narrow moon shadow but retain diffuse sky illumination.
+    sun.intensity=((high?4.25:2.32)*ambient+.15*night)*(1-.72*rain)*(1-.34*sunset);
+    hemi.color.copy(daySky).lerp(nightSky,night);
+    hemi.groundColor.copy(dayBounce).lerp(nightBounce,night);
+    hemi.intensity=(high?.74:1.69)*ambient*(1-.16*rain)+(high?.45:.27)*night*(1+.1*rain);
     sun.color.copy(high?gold:day).lerp(dawn,sunset).lerp(moon,night).lerp(white,rain*.7);
-    scene.environmentIntensity=.64*ambient*(1-.18*rain)+.004*night;
+    scene.environmentIntensity=.64*ambient*(1-.18*rain)+.06*night;
     scene.fog.color.copy(high?fogHigh:fogLow).lerp(dusk,.55*sunset).lerp(storm,rain).lerp(haze,night);
     scene.fog.density=(high?.0084:.0065)+.0034*rain;
     originalSky.uniforms.zenith.value.copy(blue).lerp(storm,rain).lerp(dusk,.46*sunset).lerp(midnight,night);
@@ -11394,7 +11514,7 @@ function createDetail(T,renderer,scene,camera,range){
         col=mix(col,mix(vec3(.163,.196,.242),vec3(.835,.72,.62),smoothstep(.49,.7,n)),smoothstep(.432,.618,n)*smoothstep(.025,.18,h));
         col=mix(col,mix(vec3(1.08,.399,.144),vec3(.17,.09,.19),smoothstep(0.,.38,h))*(.79+.47*n),twilight*.69);
         col=mix(col,vec3(.136,.19,.24)*(.56+n),climate.y*.91);
-        col=mix(col,vec3(.0018,.0035,.008)*(1.18-h+.42*n)*(1.-.25*climate.y),climate.x);
+        col=mix(col,vec3(.012,.023,.052)*(1.18-h+.7*(n-.5))*(1.-.21*climate.y),climate.x);
         float disc=smoothstep(.99954,.99993,a);
         vec3 sunlight=vec3(1.,.75,.44)*(.36*pow(a,8.)+1.12*pow(a,95.)+2.55*pow(a,1400.)+5.4*disc);
         vec3 moonlight=vec3(.52,.68,1.)*(.008*pow(a,320.)+.035*pow(a,2500.)+.59*disc);
@@ -11680,7 +11800,10 @@ function createDetail(T,renderer,scene,camera,range){
           refl/=1.+max(peak-.21,0.)*1.03;
           float amount=(.022+.065*facing+wet*(.105+.265*facing))*(world.x<34.?.53:1.);
           amount*=smoothstep(1.,1.65,z)*(1.-smoothstep(.024,.048,abs(world.y)))*(1.-.40*distant);
-          base=mix(base*(1.-.104*moisture-.22*wet),refl,amount*smoothstep(.01,.22,moisture));
+          // Keep the diffuse road visible through unlit reflections after dark.
+          float soak=(.104*moisture+.22*wet)*(1.-.62*climate.x);
+          amount*=1.-.45*climate.x*(1.-smoothstep(.009,.084,peak));
+          base=mix(base*(1.-soak),refl,amount*smoothstep(.01,.22,moisture));
         }
         float len=min(z*length(v.xyz)/abs(v.z),46.);
         vec3 start=(shadowMatrix*viewWorld[3]).xyz;
@@ -11705,12 +11828,42 @@ function createDetail(T,renderer,scene,camera,range){
         col*=1.-.29*dot(tex-.5,tex-.5);
         col=mix(col*vec3(.89,.99,1.1),col*vec3(1.06,1.,.92),smoothstep(.04,.55,dot(col,vec3(.25,.65,.1))));
         col=max(col,vec3(0.));
+        // Adapt for the toe of ACES in moonlight. Expose dark surfaces
+        // without adding light to zero radiance, the sky, or bright lamps.
+        if(climate.x>.001&&z<429.){
+          float luminance=dot(col,vec3(.2126,.7152,.0722));
+          float shadow=sqrt(luminance/(luminance+.0045))*(.10/(luminance+.10));
+          col+=vec3(.016,.020,.028)*shadow*climate.x;
+        }
         col+=(jitter-.5)*.004;
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`});
     quad.add(new T.Mesh(new T.PlaneGeometry(2,2),composite));
+    // Haze is in the air, not painted onto the wall behind it. Reuse the
+    // clipped sectors and the existing scene depth in the composite pass.
+    const {beams,deferMist,torchMist}=range.lightRig.torch;
+    const torchVP=new T.Matrix4();
+    const haze=new T.Mesh(beams.geometry,new T.ShaderMaterial({
+      uniforms:{torchVP:{value:torchVP},depth:uniforms.depth,screen:{value:size}},
+      transparent:true,blending:T.AdditiveBlending,depthTest:false,depthWrite:false,
+      side:T.DoubleSide,toneMapped:false,
+      vertexShader:`uniform mat4 torchVP;attribute vec4 profile;varying vec4 lamp;
+        void main(){
+          lamp=profile;
+          gl_Position=profile.w<0.?torchVP*vec4(position,1.):vec4(2.,2.,2.,1.);
+        }`,
+      fragmentShader:`uniform sampler2D depth;uniform vec2 screen;varying vec4 lamp;
+        ${torchMist}
+        void main(){
+          ivec2 pixel=ivec2(gl_FragCoord.xy/screen*vec2(textureSize(depth,0)));
+          if(gl_FragCoord.z>=texelFetch(depth,pixel,0).r)discard;
+          gl_FragColor=mist(lamp);
+        }`
+    }));
+    haze.name='Patrol haze';haze.material.forceSinglePass=true;haze.frustumCulled=false;
+    quad.add(haze);
     post=(prime=false,swimming=false)=>{
       renderer.getDrawingBufferSize(size);
       const ratio=Math.min(1.08,Math.sqrt(3900000/(size.x*size.y)));
@@ -11720,7 +11873,10 @@ function createDetail(T,renderer,scene,camera,range){
       motes.visible=!swimming&&camera.position.y>0;
       motes.material.uniforms.densityScale.value=h*.015;
       renderer.setRenderTarget(rt);
-      try{renderer.render(scene,camera)}finally{motes.visible=false}
+      deferMist.value=true;
+      try{renderer.render(scene,camera)}finally{motes.visible=false;deferMist.value=false}
+      haze.visible=beams.visible;
+      if(haze.visible)torchVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       uniforms.shadowTex.value=sun.shadow.map.texture;
       renderer.setRenderTarget(null);renderer.render(quad,ortho);
     };

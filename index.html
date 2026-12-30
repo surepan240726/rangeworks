@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!--rw-signature:3Vkon3DZs2POxNeVL7M8lLhWD7H0AqcALetD5kiDmeHSM6qWU/XdSMaYZnaGx/FMCxboOL3jYC0hydo0i8dLIw==-->
+<!--rw-signature:ozZIDuoHWxX51k0NsCE+fFyb8O4nCew1vIuRKlN2nlBv2wUyo+NP3eoTQO31BGg+QMewP+HNRv2v1yi2GtoHuA==-->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1b211f">
   <meta name="description" content="RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.">
-  <script type="application/json" id="rw-release">{"version":"5.6.0","zh-CN":"恢复深夜暗度，新增 101 盏路肩、门口、楼梯和码头引导灯。射击可打灭固定灯和敌人枪灯，附近巡逻员会视情况前往查看。贴墙时先收枪，再将枪口水平转向左前方。","en":"Restored darker nights with 101 new lights along roads, doors, stairs and the waterfront. Shoot out fixed lights and enemy flashlights. Nearby patrols may investigate. At walls, weapons pull in before turning toward the front left.","ru":"Ночи снова стали темнее. Добавлен 101 светильник вдоль дорог, у дверей, на лестницах и причалах. Лампы и фонари на оружии противников можно разбить выстрелом. Патруль может пойти на проверку. У стены персонаж сначала прижимает оружие к груди, затем поворачивает ствол влево и вперёд."}</script>
+  <script type="application/json" id="rw-release">{"version":"5.6.1","zh-CN":"新增战术肩灯，按 F 或点手电图标开关。光束跟随视角，受障碍物遮挡，夜间开灯更容易被敌人发现。按 K 开关设置，按 P 直接切换低模和写实画质，无需解锁菜单。","en":"Toggle your shoulder light with F or the flashlight button. The beam follows your view and stops at cover. Patrols may spot the light at night. Press K for settings and P to switch graphics even before the quality selector is unlocked.","ru":"Клавиша F или кнопка фонаря включает плечевой фонарь. Луч следует за взглядом и не проходит сквозь укрытия. Ночью патруль может заметить свет. Клавиша K открывает настройки, а P меняет качество графики даже до разблокировки пункта меню."}</script>
   <title>RangeWorks · Tactical range</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23202623'/%3E%3Cpath d='m11 47 12-30h10L21 47zm16 0 12-30h10L37 47z' fill='%23eab655'/%3E%3C/svg%3E">
   <style>
@@ -467,6 +467,23 @@ body .score-hud{right:calc(max(10px,env(safe-area-inset-right)) + 128px);pointer
 }
 body:is([data-state=inserting],[data-state=departing],[data-state=boarding]) #weather-tools{display:none}
 @media(max-width:530px){body .score-hud{top:50px;right:9px}}
+/* Separate gameplay toggle. Keep the weather and score rows in place. */
+#player-lamp{position:absolute;right:max(10px,env(safe-area-inset-right));top:60px;z-index:6;width:36px;height:36px;padding:0;border-radius:50%;background:#13221fad;border-color:#edf0d952;color:#f2f5eb}
+body:not([data-state=playing]) #player-lamp{display:none}
+#player-lamp[aria-pressed=true]{color:#22281b;background:#efbc62;border-color:#ffe2a4}
+#player-lamp svg{width:62%;height:62%}
+@media(min-width:901px) and (pointer:fine){
+ #player-lamp::after{content:"F";position:absolute;top:37px;font:9px var(--mono);border:1px solid #e4edcf33;background:#0f1d19a6;color:#ecebdc;padding:1px 4px;border-radius:3px}
+}
+@media(max-width:900px),(pointer:coarse){
+ #player-lamp{width:44px;height:44px;top:145px;background:#14201e85;border-color:#f8fce296}
+}
+@media(orientation:landscape) and (max-width:900px),(orientation:landscape) and (pointer:coarse){
+ #player-lamp{top:auto;right:clamp(12px,calc(9vw - 46px),60px);bottom:max(132px,calc(15% + 70px))}
+}
+@media(orientation:landscape) and (max-width:620px),(orientation:landscape) and (max-height:310px){
+ #player-lamp{top:auto;right:auto;left:12px;bottom:66px}
+}
 #layout-editor{background:#101a19f5}
 #layout-editor header{height:76px;flex-wrap:wrap;align-content:center}
 #layout-editor label{display:flex;align-items:center;justify-content:center;width:100%;gap:9px;font-size:13px;color:#ffe3a2}
@@ -484,6 +501,14 @@ body:is([data-state=inserting],[data-state=departing],[data-state=boarding]) #we
 <body data-state="ready" style="visibility:hidden">
   <main class="viewport" id="viewport" aria-label="3D range">
     <button id="gear" class="icon-btn" data-open="settings" aria-label="Settings" title="Settings"><span data-icon="settings"></span></button>
+    <button id="player-lamp" type="button" class="icon-btn" aria-label="Shoulder light" aria-keyshortcuts="F" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g transform="rotate(-45 12 12)">
+          <path d="M2 9.6h7.5l3-2.1h2.8v9h-2.8l-3-2.1H2Z M12.5 7.5v9 M6 12h1"/>
+          <path d="M18.5 12H23 M18.3 8.4l3.4-1.9 M18.3 15.6l3.4 1.9"/>
+        </g>
+      </svg>
+    </button>
     <div id="weather-tools">
       <button id="weather-rain" type="button" class="icon-btn" aria-pressed="false" aria-label="Rain" aria-keyshortcuts="Y">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14a4 4 0 0 1 0-8 6.3 6.3 0 0 1 12 1 3.6 3.6 0 0 1 1 7.1M9 12l-2 5m7-5-3 8m7-3-2 5"/></svg><kbd>Y</kbd>
@@ -1094,8 +1119,147 @@ const sceneModule = (() => {
   const { createRangeCollision } = collisionModule;
 
   // The range is assembled from coloured primitives, faceted terrain and painted signs.
+  function makePlayerLamp(T,collision,scene){
+    const lamp={enabled:false,gain:0,reach:25,cosEdge:Math.cos(Math.PI*24/180),
+      origin:new T.Vector3(),direction:new T.Vector3(0,0,-1)};
+    const offset=new T.Vector3();
+    lamp.pose=(camera,dt)=>{
+      lamp.gain=T.MathUtils.damp(lamp.gain,lamp.enabled?1:0,30,dt);
+      if(!lamp.enabled&&lamp.gain<.004)lamp.gain=0;
+      if(!lamp.gain)return;
+      // The mount follows the eye and stays inside the standing/crouching capsule.
+      offset.set(-.145,-.18,0).applyQuaternion(camera.quaternion);
+      lamp.origin.copy(camera.position).add(offset);
+      lamp.direction.set(0,0,-1).applyQuaternion(camera.quaternion).addScaledVector(offset,-1/8).normalize();
+    };
+    // Render only nearby collision prisms from the shoulder. This keeps the
+    // moving doors and freight in the beam without another full scene pass.
+    const size=256,depth=new T.DepthTexture(size,size);
+    const target=new T.WebGLRenderTarget(size,size,{depthTexture:depth});
+    const view=new T.PerspectiveCamera(48,1,.04,26),matrix=new T.Matrix4();
+    const frustum=new T.Frustum(),box=new T.Box3(),look=new T.Vector3();
+    const casters=new T.Scene(),geo=new T.BufferGeometry();
+    const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide}));
+    mesh.frustumCulled=false;casters.add(mesh);
+    const mount=new Float32Array(4),projection=new Float32Array(16);
+    depth.clone=()=>depth;
+    lamp.uniforms={rwMount:{value:mount},rwBeamVP:{value:projection},rwBeamZ:{value:depth}};
+    lamp.shader=`
+      uniform vec4 rwMount;
+      uniform mat4 rwBeamVP;
+      uniform sampler2D rwBeamZ;
+      float rwThrow(vec3 wp){
+        if(rwMount.w<=0.)return 0.;
+        vec4 beam=rwBeamVP*vec4(wp,1.);
+        if(beam.w<.075||beam.w>25.)return 0.;
+        vec2 q=beam.xy/beam.w;
+        float r2=dot(q,q);
+        if(r2>=1.)return 0.;
+        float d=length(wp-rwMount.xyz);
+        if(d>=25.)return 0.;
+        // Limit overlap with the hands and avoid blowing out nearby paint.
+        float energy=(.49*(1.-smoothstep(.13,1.,r2))+.86*exp(-7.5*r2));
+        energy*=smoothstep(.09,.34,d)*(1.-smoothstep(15.,25.,d))/(1.+.012*d*d);
+        vec2 uv=.5+.5*q;
+        vec2 pixel=uv*256.-.5,f=fract(pixel);
+        ivec2 a=clamp(ivec2(floor(pixel)),ivec2(0),ivec2(254));
+        vec4 z=vec4(texelFetch(rwBeamZ,a,0).r,texelFetch(rwBeamZ,a+ivec2(1,0),0).r,
+                    texelFetch(rwBeamZ,a+ivec2(0,1),0).r,texelFetch(rwBeamZ,a+ivec2(1),0).r);
+        // Reconstruct perspective depth for a world-space surface bias.
+        vec4 gap=1.04/(26.-25.96*z)-beam.w;
+        vec4 vis=smoothstep(vec4(-.095-.013*d),vec4(-.022-.003*d),gap);
+        return energy*rwMount.w*mix(mix(vis.x,vis.y,f.x),mix(vis.z,vis.w,f.x),f.y);
+      }
+    `;
+    let vertices=new Float32Array(4096*9),cursor=0;
+    function point(a,y){
+      vertices[cursor++]=a.x;vertices[cursor++]=y;vertices[cursor++]=a.z;
+    }
+    function walls(shape){
+      const {hull:h,lowY:y,highY:top}=shape,n=h.length;
+      if(cursor+36*n>vertices.length){
+        const expanded=new Float32Array(Math.max(cursor+36*n,vertices.length*2));
+        expanded.set(vertices);vertices=expanded;
+      }
+      for(let i=0;i<n;i++){
+        const a=h[i],b=h[(i+1)%n];
+        point(a,y);point(b,y);point(b,top);
+        point(a,y);point(b,top);point(a,top);
+        if(i>0&&i<n-1){
+          point(h[0],y);point(a,y);point(b,y);
+          point(h[0],top);point(a,top);point(b,top);
+        }
+      }
+    }
+    // Short, depth-tested sections of humid air. The regular scene depth
+    // terminates the haze at visible surfaces; the lamp depth cuts its shadow.
+    const fogGeo=new T.BufferGeometry(),planes=[];
+    for(const z of [.69,1.22,2.16,3.63,5.8,9.2,14.2]){
+      const r=z*Math.tan(Math.PI*24/180);
+      planes.push(-r,-r,-z,r,-r,-z,r,r,-z,-r,-r,-z,r,r,-z,-r,r,-z);
+    }
+    fogGeo.setAttribute('position',new T.Float32BufferAttribute(planes,3));
+    const density={value:0};
+    const fog=new T.Mesh(fogGeo,new T.ShaderMaterial({
+      transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+      uniforms:{rwBeamZ:lamp.uniforms.rwBeamZ,density},
+      vertexShader:`varying vec3 section;
+        void main(){
+          section=vec3(position.xy/(-.445229*position.z),-position.z);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`uniform float density;uniform sampler2D rwBeamZ;varying vec3 section;
+        void main(){
+          float r=dot(section.xy,section.xy);
+          if(r>=1.)discard;
+          float stop=1.04/(26.-25.96*texture2D(rwBeamZ,.5+.5*section.xy).r);
+          float fog=density*min(1.,section.z*.9)*(1.-smoothstep(.02,1.,r));
+          fog*=smoothstep(-.2,.2,stop-section.z);
+          gl_FragColor=vec4(.76,.89,1.,fog);
+        }`
+    }));
+    fog.name='Shoulder light mist';fog.frustumCulled=false;fog.visible=false;
+    scene.add(fog);
+    lamp.project=(renderer,camera,climate,active)=>{
+      fog.visible=false;mount[3]=0;
+      if(!active||!lamp.gain)return;
+      const {origin:o,direction:d,reach}=lamp;
+      lamp.pose(camera,0);
+      view.position.copy(o);view.up.set(0,1,0).applyQuaternion(camera.quaternion);
+      view.lookAt(look.copy(o).add(d));view.updateMatrixWorld(true);
+      matrix.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
+      matrix.toArray(projection);
+      frustum.setFromProjectionMatrix(matrix);
+      cursor=0;
+      for(const s of collision.lightCandidates(o,d,reach,11.3)){
+        if(s.surface==='glass'||s.surface==='lamp'||s.ramp)continue;
+        box.min.set(s.xMin,s.lowY,s.zMin);box.max.set(s.xMax,s.highY,s.zMax);
+        if(frustum.intersectsBox(box))walls(s);
+      }
+      if(geo.attributes.position?.array!==vertices){
+        if(geo.attributes.position)geo.dispose();
+        geo.setAttribute('position',new T.BufferAttribute(vertices,3).setUsage(T.DynamicDrawUsage));
+      }
+      const pos=geo.attributes.position;
+      pos.clearUpdateRanges();
+      if(cursor){pos.addUpdateRange(0,cursor);pos.needsUpdate=true}
+      geo.setDrawRange(0,cursor/3);
+      const saved=renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      try{renderer.render(casters,view)}finally{renderer.setRenderTarget(saved)}
+      o.toArray(mount);mount[3]=lamp.gain;
+      if(climate.y>.01&&!roomAt(o.x,o.y,o.z)){
+        fog.position.copy(o);fog.quaternion.copy(view.quaternion);
+        density.value=lamp.gain*climate.y*(graphicsHigh?.0028:.023)*(.45+.55*climate.x);
+        fog.visible=true;
+      }
+    };
+    lamp.dispose=()=>target.dispose();
+    return lamp;
+  }
   function createRange(THREE, scene, audio) {
     const collision = createRangeCollision();
+    const playerLamp=makePlayerLamp(THREE,collision,scene);
     const wallX = 32.8, northWallZ = -49, southWallZ = 23;
     let seed = 2689;
     function random() {
@@ -4369,7 +4533,7 @@ const sceneModule = (() => {
       renderer.setClearAlpha(alpha);renderer.setRenderTarget(null);
     }
     const seaShader=new THREE.ShaderMaterial({
-      uniforms:{sailing:{value:new THREE.Vector3()},climate:{value:new THREE.Vector3()},solar:{value:new THREE.Vector3(0,1,0)},ripples:{value:seaRings},clock:{value:0},detail:{value:0},mirror:{value:mirror.texture},projection:{value:projection}},
+      uniforms:{...playerLamp.uniforms,sailing:{value:new THREE.Vector3()},climate:{value:new THREE.Vector3()},solar:{value:new THREE.Vector3(0,1,0)},ripples:{value:seaRings},clock:{value:0},detail:{value:0},mirror:{value:mirror.texture},projection:{value:projection}},
       vertexShader:`
         uniform float clock,detail;
         varying vec3 p;
@@ -4387,6 +4551,7 @@ const sceneModule = (() => {
         uniform float clock,detail;
         uniform vec4 ripples[16];uniform vec3 climate,solar,sailing;
         uniform sampler2D mirror;
+        ${playerLamp.shader}
         uniform vec3 harborLamps[10];
         uniform float harborPower[10];
         float specularLobe(vec3 ray,vec3 delta){
@@ -4618,6 +4783,7 @@ const sceneModule = (() => {
           gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.90,.99),min(.82,foamAlpha)*(1.-.95*climate.x));
           }
           gl_FragColor.rgb+=reflectedLamps;
+          gl_FragColor.rgb+=vec3(.035,.102,.128)*rwThrow(p);
           #include <colorspace_fragment>
         }`
     });
@@ -5906,6 +6072,7 @@ const sceneModule = (() => {
     for(const type of ['standard','physical','lambert','phong','toon']){
       const uniforms=THREE.ShaderLib[type].uniforms;
       uniforms.rwAtlas={value:field};uniforms.rwLights={value:levels};
+      Object.assign(uniforms,playerLamp.uniforms);
     }
     const page=(u,v,x,z,w,h,scale,floor)=>({u,v,x,z,w,h,scale,floor,lights:[]});
     const streets=page(0,0,-24,-128,320,256,1,0);
@@ -6326,7 +6493,7 @@ const sceneModule = (() => {
     return {
       stageTiles,lighting,lightAt,shadeActors,releaseMirror(){mirror.dispose()},isolate,updateBoard,reflectSea,portQuality,selectWorld,rescue,arrival:rescue.arrival,stepDoors,nearDoor,resetDoors,closeFreight,requestPassage,
       vaultHeight:collision.vaultHeight,headClear:collision.headClear,movePlayer: collision.move,
-      breakLamp,lightRig:{lamps,service,sky,sunlight,hemi,seaShader,lampMat,groundRain,beamUniforms,targetGlow,outdoorTint,lightPool},
+      breakLamp,lightRig:{playerLamp,lamps,service,sky,sunlight,hemi,seaShader,lampMat,groundRain,beamUniforms,targetGlow,outdoorTint,lightPool},
       solids:collision.shapes,blocked:collision.blocked,lightTrace:collision.trace,lightCandidates:collision.lightCandidates,
       trace(ray,distance,includeLamps=true){
         const hit=collision.trace(ray,distance);
@@ -6625,7 +6792,7 @@ const localeModule = (() => {
       doorOpen:"开门",doorClose:"关门",
       tabletTitle:"训练平板",tabletHint:"限时挑战和反应训练在 A 区起点右侧桌上的平板里。",
       termUse:"使用终端",termOnline:"系统在线",termModule:"检测到图形模块",termTitle:"开发者终端",termStandard:"标准画质",termExperimental:"实验性画质",termExit:"退出终端",termLoad:"正在加载图形模块",termGranted:"已解锁",
-      navigation:'主导航', boardTime:'时间', desktopControls:'键鼠操作', touchControls:'触屏操作',
+      lamp:'战术肩灯', touchLamp:'点按手电筒图标', navigation:'主导航', boardTime:'时间', desktopControls:'键鼠操作', touchControls:'触屏操作',
       title:'RangeWorks · 战术靶场', description:'RangeWorks 是一座程序化建模的 3D 靶场，支持键鼠和触屏游玩。',
       language:'语言', range:'靶场', modes:'训练模式', help:'操作指南', settings:'设置', mute:'静音', unmute:'开启声音', fullscreen:'全屏', exitFullscreen:'退出全屏', fullscreenUnsupported:'当前浏览器不支持全屏',
       viewport:'3D 靶场', canvas:'3D 射击区，点击进入训练', direction:'朝向', stats:'回合统计', score:'得分', accuracy:'命中率', timeLeft:'剩余时间', ammoLeft:'剩余弹数', reactionTargets:'反应靶', combo:'连击倍率',
@@ -6641,14 +6808,14 @@ const localeModule = (() => {
       doorOpen:"Open doors",doorClose:"Close doors",
       tabletTitle:"Training tablet",tabletHint:"Find Time Attack and Reaction on the tablet on the right-hand bench at the Zone A spawn.",
       termUse:"Use terminal",termOnline:"System online",termModule:"Graphics module detected",termTitle:"Developer terminal",termStandard:"Standard graphics",termExperimental:"Experimental graphics",termExit:"Exit terminal",termLoad:"Loading graphics module",termGranted:"Unlocked",
-      navigation:'Main navigation', boardTime:'Time', desktopControls:'Keyboard and mouse', touchControls:'Touch controls',
+      lamp:'Shoulder light', touchLamp:'Tap the flashlight icon', navigation:'Main navigation', boardTime:'Time', desktopControls:'Keyboard and mouse', touchControls:'Touch controls',
       title:'RangeWorks · Tactical range', description:'RangeWorks is a procedurally modeled 3D range for mouse, keyboard, and touch.', language:'Language', range:'Range', modes:'Training modes', help:'Controls', settings:'Settings', mute:'Mute', unmute:'Unmute', fullscreen:'Fullscreen', exitFullscreen:'Exit fullscreen', fullscreenUnsupported:'Fullscreen is not supported by this browser', viewport:'3D range', canvas:'3D shooting area; activate to train', direction:'Heading', stats:'Round statistics', score:'Score', accuracy:'Accuracy', timeLeft:'Time left', ammoLeft:'Rounds left', reactionTargets:'Reaction targets', combo:'Combo multiplier', moveStick:'Movement joystick', reload:'Reload', mapName:'Map', quality:'Graphics',lowDetail:'Low poly',highDetail:'Realistic', crouch:'Crouch', sprint:'Sprint', slide:'Slide', runButton:'Tap run by the stick', howSlide:'Crouch while sprinting. Crouch again to cancel or jump to carry momentum.', jump:'Jump', grenade:'Throw grenade', touchGrenade:'Grenade above aim', aim:'Aim', fire:'Fire', loadRange:'Loading range', start:'Start training', pause:'Pause training', semi:'Semi-auto', auto:'Full-auto', bolt:'Bolt-action', reloading:'Reloading', arsenal:'Weapon selection', switchWeapon:'Switch weapon', weapon0:'Tactical pistol', weapon1:'Assault rifle', weapon2:'Sniper rifle', move:'Move', shoot:'Shoot', leftClick:'Left click to shoot', rightClick:'Right click to aim', alpine:'Alpine Range', close:'Close', modeFree:'Free training', modePatrol:'Extraction', elapsedLabel:'Time taken', patrolDesc:'No time limit. Collect 3 keys from marked patrols and escape by helicopter or cargo ship.', huntBot:'Defeat target',searchArea:'Find key carriers',spotted:'Target spotted',neutralized:'Eliminated',dmgHead:'Head',dmgBody:'Torso',dmgLimb:'Limb',dmgBlast:'Blast', scanBots:'Turn to locate target', takeKey:'Take key', evacuate:'Helicopter', lifebuoy:'Board via lifebuoy',bridge:'L4 Bridge',bridgeStairs:'Stairs to L4',castOff:'Depart by ship',pier:'Board via pier', extracted:'Extracted', failed:'Extraction failed', keyLabel:'Key', modeTimed:'Time attack', modeReaction:'Reaction', freeDesc:'No time limit, unlimited reserve ammo, all target types.', timedDesc:'Chain hits for 60 seconds to build a combo multiplier.', reactionDesc:'Hit 10 randomly lit targets and record reaction time.', chooseMode:'Choose training mode', rangeSettings:'Range settings', volume:'Effects volume', sensitivity:'Look sensitivity', done:'Done', turnView:'Look around', touchMove:'Left joystick', touchLook:'Swipe the right side', fireButton:'Hold fire and drag to aim', touchAim:'Tap the reticle button', touchReload:'Circular-arrow button', touchWeapons:'Bottom weapon bar', mouseMove:'Move mouse', mouseFire:'Left mouse button', mouseAim:'Click right mouse button to toggle', pauseTraining:'Pause training', results:'Results', totalScore:'Total score', bullseyes:'Bullseyes', averageReaction:'Average reaction time', times:'', grade:'Overall grade', restart:'Play again', changeMode:'Change mode', paused:'Training paused', resume:'Resume', finish:'End training', bullseye:'Bullseye', standby:'RANGE STANDBY', active:'RANGE ACTIVE', pausedStatus:'RANGE PAUSED', complete:'SESSION COMPLETE', fatal:'Unable to start the 3D view. Check WebGL 2 or hardware acceleration, then reload.', notReady:'3D not ready'
     },
     ru: {
       doorOpen:"Открыть двери",doorClose:"Закрыть двери",
       tabletTitle:"Учебный планшет",tabletHint:"Режимы на время и на реакцию доступны на планшете на столе справа от точки старта в зоне A.",
       termUse:"Использовать терминал",termOnline:"Система в сети",termModule:"Графический модуль найден",termTitle:"Терминал разработчика",termStandard:"Обычная графика",termExperimental:"Экспериментальная графика",termExit:"Выйти",termLoad:"Загрузка графического модуля",termGranted:"Разблокировано",
-      navigation:'Главное меню', boardTime:'Время', desktopControls:'Клавиатура и мышь', touchControls:'Сенсорное управление',
+      lamp:'Плечевой фонарь', touchLamp:'Значок фонаря', navigation:'Главное меню', boardTime:'Время', desktopControls:'Клавиатура и мышь', touchControls:'Сенсорное управление',
       title:'RangeWorks · Тактический полигон', description:'RangeWorks — процедурно смоделированный 3D-полигон с управлением мышью, клавиатурой и касаниями.', language:'Язык', range:'Полигон', modes:'Режимы', help:'Управление', settings:'Настройки', mute:'Выключить звук', unmute:'Включить звук', fullscreen:'Полный экран', exitFullscreen:'Выйти из полного экрана', fullscreenUnsupported:'Полноэкранный режим не поддерживается браузером', viewport:'3D-полигон', canvas:'Зона стрельбы; активируйте для тренировки', direction:'Направление', stats:'Статистика раунда', score:'Очки', accuracy:'Точность', timeLeft:'Осталось времени', ammoLeft:'Осталось патронов', reactionTargets:'Реакционные мишени', combo:'Множитель серии', moveStick:'Джойстик движения', reload:'Перезарядка', mapName:'Карта', quality:'Графика',lowDetail:'Низкополигональная',highDetail:'Реалистичная', crouch:'Присесть', sprint:'Бег', slide:'Подкат', runButton:'Кнопка у джойстика', howSlide:'Присесть на бегу. Ещё раз — отмена, прыжок — рывок по инерции.', jump:'Прыжок', grenade:'Бросить гранату', touchGrenade:'Значок над прицелом', aim:'Прицел', fire:'Огонь', loadRange:'Загрузка полигона', start:'Начать тренировку', pause:'Пауза', semi:'Одиночный', auto:'Автоматический', bolt:'Скользящий затвор', reloading:'Перезарядка', arsenal:'Выбор оружия', switchWeapon:'Сменить оружие', weapon0:'Тактический пистолет', weapon1:'Штурмовая винтовка', weapon2:'Снайперская винтовка', move:'Движение', shoot:'Стрельба', leftClick:'ЛКМ — огонь', rightClick:'ПКМ — прицел', alpine:'Горный полигон', close:'Закрыть', modeFree:'Свободная тренировка', modePatrol:'Эвакуация', elapsedLabel:'Время операции', patrolDesc:'Без ограничения времени. Соберите 3 ключа у отмеченных целей и эвакуируйтесь на вертолёте или грузовом судне.', huntBot:'Устранить цель',searchArea:'Найдите цели',spotted:'Цель видна',neutralized:'Устранено',dmgHead:'Голова',dmgBody:'Корпус',dmgLimb:'Конечности',dmgBlast:'Взрыв', scanBots:'Осмотритесь', takeKey:'Взять ключ', evacuate:'Вертолёт', lifebuoy:'На борт через круг',bridge:'L4 Рубка',bridgeStairs:'Трап на L4',castOff:'Отплыть',pier:'К трапу', extracted:'Успех', failed:'Неудача', keyLabel:'Ключ', modeTimed:'На время', modeReaction:'Реакция', freeDesc:'Без ограничения времени, бесконечный запас, все типы мишеней.', timedDesc:'Попадайте 60 секунд подряд, увеличивая множитель серии.', reactionDesc:'Поразите 10 случайно подсвеченных мишеней.', chooseMode:'Выберите режим', rangeSettings:'Настройки полигона', volume:'Громкость эффектов', sensitivity:'Чувствительность', done:'Готово', turnView:'Обзор', touchMove:'Левый джойстик', touchLook:'Проведите по правой части', fireButton:'Зажмите огонь и ведите пальцем', touchAim:'Кнопка прицела', touchReload:'Кнопка с круговой стрелкой', touchWeapons:'Панель оружия снизу', mouseMove:'Двигайте мышь', mouseFire:'Левая кнопка мыши', mouseAim:'Нажмите ПКМ для переключения', pauseTraining:'Пауза', results:'Итоги тренировки', totalScore:'Всего очков', bullseyes:'Попадания в центр', averageReaction:'Средняя реакция', times:'раз', grade:'Общая оценка', restart:'Ещё раз', changeMode:'Сменить режим', paused:'Тренировка приостановлена', resume:'Продолжить', finish:'Завершить', bullseye:'В центр', standby:'ПОЛИГОН ГОТОВ', active:'ТРЕНИРОВКА', pausedStatus:'ПАУЗА', complete:'СЕССИЯ ЗАВЕРШЕНА', fatal:'Не удалось запустить 3D. Проверьте WebGL 2 или аппаратное ускорение и перезагрузите страницу.', notReady:'3D не готово'
     }
   };
@@ -9244,7 +9411,7 @@ const uiModule = (() => {
   const touchEditor=(()=>{
     const words=()=>localeModule.group('touchLayout');
     const host=document.getElementById('touch-controls'),viewport=document.getElementById('viewport');
-    const controls=[...host.children,document.getElementById('gear')],dialog=document.createElement('dialog');
+    const controls=[...host.children,document.getElementById('gear'),document.getElementById('player-lamp')],dialog=document.createElement('dialog');
     dialog.id='layout-editor';document.body.append(dialog);
     const landscape=matchMedia('(orientation:landscape)');
     const storageId=()=> 'range-control-layout-v1-'+(landscape.matches?'wide':'tall');
@@ -9415,10 +9582,11 @@ const uiModule = (() => {
   function helpPanel(touch) {
     const controls = touch ? [
       [tr('move'), tr('touchMove')], [tr('sprint'),tr('runButton')], [tr('slide'),tr('howSlide')], [tr('jump'),'↑'], [tr('crouch'),'↓'], [tr('turnView'), tr('touchLook')], [tr('shoot'), tr('fireButton')],
-      [tr('aim'), tr('touchAim')], [tr('reload'), tr('touchReload')], [tr('grenade'), tr('touchGrenade')], [tr('switchWeapon'), tr('touchWeapons')],
+      [tr('aim'), tr('touchAim')], [tr('reload'), tr('touchReload')], [tr('grenade'), tr('touchGrenade')], [tr('lamp'),tr('touchLamp')], [tr('switchWeapon'), tr('touchWeapons')],
     ] : [
       [tr('move'), '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], [tr('sprint'),'<kbd>Shift</kbd>'], [tr('slide'),tr('howSlide')], [tr('jump'),'<kbd>Space</kbd>'], [tr('crouch'),'<kbd>C</kbd>'], [tr('mapName'),'<kbd>M</kbd>'], [tr('turnView'), tr('mouseMove')],
       [tr('shoot'), tr('mouseFire')], [tr('aim'), tr('mouseAim')], [tr('reload'), '<kbd>R</kbd>'],
+      [tr('lamp'), '<kbd>F</kbd>'], [tr('settings'), '<kbd>K</kbd>'], [tr('quality'), '<kbd>P</kbd>'],
       [tr('switchWeapon'), '<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>'], [tr('pauseTraining'), '<kbd>ESC</kbd>'],
     ];
     return heading(tr(touch ? 'touchControls' : 'desktopControls'), tr('help')) +
@@ -10115,10 +10283,30 @@ function createPatrol(T,scene,range,camera){
     ambient=Math.max(daylight,Math.sqrt(lit),room===1?.57:room?.23:0);
     exposure=Math.max(ambient,muzzleTime>0?.91:0);
   }
+  const shoulderRay={origin:null,direction:new T.Vector3()};
   function visualRange(b,base,crouching=false){
-    const near=crouching?3.3:5.5;
-    const natural=(near+(base-near)*exposure)*(1-weatherLoss*.22);
-    return b.torch.lit?Math.max(b.torch.range+1.2,natural):natural;
+    const near=crouching?3.3:5.5,weatherFactor=1-weatherLoss*.22;
+    const natural=(near+(base-near)*exposure)*weatherFactor;
+    const ordinary=b.torch.lit?Math.max(b.torch.range+1.2,natural):natural;
+    // Only a guard looking toward the luminous side of the lamp gets a
+    // longer view. The existing facing and player sight checks still apply.
+    const lamp=range.lightRig.playerLamp;
+    if(!lamp||lamp.gain<=.001)return ordinary;
+    const limit=Math.min(base,lamp.reach)*weatherFactor*(crouching?.94:1);
+    if(limit<=ordinary)return ordinary;
+    const dir=shoulderRay.direction.subVectors(b.root.position,lamp.origin);
+    dir.y+=1.4;
+    const d=dir.length();
+    if(d<.001||d>limit+.4)return ordinary;
+    dir.multiplyScalar(1/d);
+    const cos=dir.dot(lamp.direction);
+    // A peripheral view of the lens is weaker than looking into the beam.
+    const strength=.36*smooth(cos,.04,lamp.cosEdge)+.64*smooth(cos,lamp.cosEdge,.982);
+    const reach=ordinary+(limit-ordinary)*lamp.gain*strength;
+    if(reach<=ordinary||d>reach+.4)return ordinary;
+    // A shoulder can stay behind the corner even when the head peeks out.
+    shoulderRay.origin=lamp.origin;
+    return range.blocked(shoulderRay,d-.001)?ordinary:reach;
   }
   const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial({flatShading:true}),parts.length);
   mesh.material.onBeforeCompile=torchBounce;
@@ -11530,6 +11718,38 @@ function createDust(T,scene,camera){
   return {step,update,reset};
 }
 
+function createLampControls(playerLamp){
+  const button=document.getElementById('player-lamp');
+  function label(){
+    const name=localeModule.t('lamp');
+    button.setAttribute('aria-label',name);
+    button.title=name+' (F)';
+  }
+  function set(on){
+    playerLamp.enabled=on;
+    button.setAttribute('aria-pressed',String(on));
+  }
+  const playing=()=>document.body.dataset.state==='playing'&&!document.querySelector('dialog[open]');
+  label();set(false);
+  document.addEventListener('rangeworks:language',label);
+  window.addEventListener('keydown',e=>{
+    if(e.code!=='KeyF'||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.defaultPrevented||
+       e.target.closest?.('input,select,textarea,[contenteditable]')||!playing())return;
+    e.preventDefault();
+    set(!playerLamp.enabled);
+  });
+  // Second-finger taps need pointerdown while the movement stick is held.
+  button.addEventListener('pointerdown',e=>{
+    if(e.button!==0||!playing())return;
+    e.preventDefault();button.setPointerCapture(e.pointerId);
+    set(!playerLamp.enabled);
+  });
+  button.addEventListener('click',e=>{
+    if(e.detail===0&&playing())set(!playerLamp.enabled);
+  });
+  return ()=>set(false);
+}
+
 // Temporary debug controls. Time keeps advancing behind the manual mix.
 function weatherControls(){
   const rain=document.getElementById('weather-rain'),night=document.getElementById('weather-night');
@@ -11620,10 +11840,14 @@ function createDetail(T,renderer,scene,camera,range){
   drops.setAttribute('position',new T.BufferAttribute(coords,3));
   const rainfall=new T.LineSegments(drops,new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{climate,service:range.lightRig.service,
+      ...range.lightRig.playerLamp.uniforms,
       shelter:{value:cover},sailing:seaShader.uniforms.sailing,
       lampA:{value:range.lightRig.lightPool[0].position},lampB:{value:range.lightRig.lightPool[1].position}},
     vertexShader:`
       uniform vec3 climate,lampA,lampB,sailing;
+      uniform vec4 rwMount;
+      uniform mat4 rwBeamVP;
+      uniform sampler2D rwBeamZ;
       uniform sampler2D shelter;
       uniform vec2 service;
       varying float fade;
@@ -11636,6 +11860,12 @@ function createDetail(T,renderer,scene,camera,range){
         fade=(.1+.28*tip)*smoothstep(.7,2.2,length(local))*(1.-smoothstep(8.,14.,length(local)));
         float lampDist=min(distance(world,lampA),distance(world,lampB));
         fade*=1.-climate.x*(.19+.56*smoothstep(2.,10.,lampDist));
+        if(rwMount.w>0.){
+          vec4 lit=rwBeamVP*vec4(world,1.);
+          vec2 q=lit.xy/max(.001,lit.w);
+          if(lit.w>.25&&dot(q,q)<1.&&texture2D(rwBeamZ,.5+.5*q).r>=.5+.5*lit.z/lit.w)
+            fade+=rwMount.w*(.08+.38*tip)*(1.-smoothstep(.02,1.,dot(q,q)))*smoothstep(.5,2.,length(local));
+        }
         vec2 ship=world.xz-sailing.xy;
         vec2 localShip=ship-vec2(298.4,-4.);
         bool overHold=abs(localShip.x)<15.85&&ship.y> -73.&&ship.y<63.;
@@ -12189,6 +12419,7 @@ function createDetail(T,renderer,scene,camera,range){
     }finally{renderer.setRenderTarget(target)}
   },releaseBuffers(){
     rt?.dispose();pool?.dispose();env?.dispose();cover.dispose();
+    range.lightRig.playerLamp.dispose();
     sun.shadow.dispose();sun.shadow.map=null;sun.shadow.mapPass=null;
   },render(dt,swimming=false){
     atmosphere(dt);
@@ -12653,11 +12884,11 @@ function createGrenade(T, scene, onBurst, sphereContact) {
   const canvas = byId('world');
   document.querySelector('.arsenal').addEventListener('contextmenu',e=>e.preventDefault());
   const audio = createAudio();
-  let detail;
+  let detail,resetPlayerLamp;
   const settings = {volume:.65,sensitivity:1,high:false,unlocked:false,stats:true};
   try {
     const stored = JSON.parse(localStorage.getItem('rangeworks-settings') || '{}');
-    settings.unlocked=stored.unlocked===true;settings.high=settings.unlocked&&stored.high===true;settings.stats=stored.stats!==false;
+    settings.unlocked=stored.unlocked===true;settings.high=stored.high===true;settings.stats=stored.stats!==false;
     document.body.classList.toggle("hide-stats",!settings.stats);
     if (Number.isFinite(stored.volume)) settings.volume = Math.max(0,Math.min(1,stored.volume));
     if (Number.isFinite(stored.sensitivity)) settings.sensitivity = Math.max(.2,Math.min(2,stored.sensitivity));
@@ -12713,7 +12944,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     hydrateIcons(button);
     audio.setVolume(settings.volume);
   }
-  let staging=false;
+  let staging=false,prepared=false;
   async function warmGraphics(){
     if(staging||graphicsHigh)return;
     staging=true;
@@ -12728,7 +12959,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       label.textContent=tr('highDetail')+' · '+pct+'%';bar.value=pct;
       await new Promise(r=>requestAnimationFrame(r));
     };
-    try{await detail.prepare(report,weapons,grenade);settings.high=true}
+    try{await detail.prepare(report,weapons,grenade);settings.high=true;prepared=true}
     catch(e){console.error(e);detail.set(false);settings.high=false;
       const select=document.getElementById('quality');if(select)select.value='low';
       label.textContent=tr('notReady')+' · '+tr('lowDetail');await new Promise(r=>setTimeout(r,1500))}
@@ -12738,10 +12969,10 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     }
   }
   function applySetting(key,value) {
-    if(key==='high'&&value&&settings.unlocked&&!graphicsHigh)return warmGraphics();
+    if(key==='high'&&value&&!graphicsHigh&&!prepared)return warmGraphics();
     settings[key] = value;
     if(key==='stats')document.body.classList.toggle('hide-stats',!value);
-    if(key==='high')detail.set(settings.unlocked&&value);
+    if(key==='high')detail.set(value);
     if (key === 'volume') setSoundButton();
     if (key === 'sensitivity') controls?.setSensitivity(value);
     try { localStorage.setItem('rangeworks-settings',JSON.stringify(settings)); } catch {}
@@ -13211,6 +13442,8 @@ function createGrenade(T, scene, onBurst, sphereContact) {
 
   function prepareRound(mode,point) {
     range?.arrival.reset();crashMovie?.reset();
+    resetPlayerLamp?.();
+    if(range)range.lightRig.playerLamp.gain=0;
     if(round?.crash)equipment=oldGun;
     holdTime=0;banner.lastElementChild.textContent='';
     terminal?.setPatrol(mode==='patrol');
@@ -13479,6 +13712,20 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       }
     `;
     range = createRange(THREE,scene,audio);
+    // The same cone reaches both graphics presets, wet reflections and scopes.
+    chunks.lights_pars_begin+=range.lightRig.playerLamp.shader;
+    chunks.lights_fragment_end+=`
+      if(rwMount.w>0.){
+        float intensity=rwThrow(rwWorld);
+        if(intensity>0.){
+          vec3 toSource=normalize(rwMount.xyz-rwWorld);
+          float incidence=max(0.,dot(geometryNormal*mat3(viewMatrix),toSource));
+          reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.94,.977,1.)*
+             intensity*(.24+1.16*incidence);
+        }
+      }
+    `;
+    resetPlayerLamp=createLampControls(range.lightRig.playerLamp);
     crashMovie=makeCrash(THREE,scene,audio);
     grenade = createGrenade(THREE,scene,(origin,radius)=>{
       audio.explosion();
@@ -13555,6 +13802,25 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     resize();
     new ResizeObserver(resize).observe(viewport);
     prepareRound(round.mode);
+    // The keyboard shortcut controls the active renderer independently of
+    // the terminal unlock. The terminal still owns visibility of the selector.
+    byId('gear').setAttribute('aria-keyshortcuts','K');
+    window.addEventListener('keydown',async e=>{
+      if(!['KeyK','KeyP'].includes(e.code)||e.repeat||e.isComposing||e.defaultPrevented||
+        e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||!ready||staging||loadJob||lost||
+        e.target.closest?.('input,select,textarea,[contenteditable]'))return;
+      if(document.querySelector('#layout-editor[open]'))return;
+      if(panel?panel!=='settings':!['ready','playing'].includes(state))return;
+      e.preventDefault();
+      if(e.code==='KeyK'){
+        if(panel==='settings')closePanel();else openPanel('settings');
+        return;
+      }
+      await applySetting('high',!graphicsHigh);
+      const select=byId('quality');
+      if(select)select.value=settings.high?'high':'low';
+      terminal.paint();
+    });
     byId('start-text').textContent = tr('start');
     byId('start').disabled = false;
     ready = true;
@@ -13594,7 +13860,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
     renderer.domElement.addEventListener('webglcontextrestored',()=>{
       renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
       renderer.shadowMap.needsUpdate=true;
-      resize();lastTime=performance.now();lost=false;notice.close();notice.remove();
+      prepared=false;resize();lastTime=performance.now();lost=false;notice.close();notice.remove();
     });
     function frame(now) {
       if(lost||renderer.getContext().isContextLost()){requestAnimationFrame(frame);return}
@@ -13615,6 +13881,7 @@ function createGrenade(T, scene, onBurst, sphereContact) {
           audio.acoustics(camera.position);
           range.stepDoors(dt,camera.position);
           targets.update(elapsed);
+          range.lightRig.playerLamp.pose(camera,dt);
           patrol.update(dt);
           skirmish.update(dt);
           dust.update(dt,controls);
@@ -13723,6 +13990,8 @@ function createGrenade(T, scene, onBurst, sphereContact) {
       if (state==='playing' && grenade.shake>.001) {
         camera.position.addScaledVector(centerShake.randomDirection(),grenade.shake);
       }
+      range.lightRig.playerLamp.project(renderer,camera,range.lightRig.seaShader.uniforms.climate.value,
+        state==='playing'||state==='paused');
       range.reflectSea(renderer,camera);
       if(!round.extracted)weapons.renderOptic(renderer);
       detail.render(Math.min(.12,elapsed),controls.swimming);
